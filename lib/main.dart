@@ -9,7 +9,7 @@ import 'ui/app.dart';
 import 'ui/fonts.dart';
 import 'ui/theme.dart';
 
-/// 数据目录，遵循 XDG 规范；`ATHINKTHINGS_DATA_DIR` 可覆盖。
+/// Data directory following XDG; `ATHINKTHINGS_DATA_DIR` overrides it.
 String dataDirectory(Map<String, String> environment) {
   final custom = environment['ATHINKTHINGS_DATA_DIR'];
   if (custom != null && custom.isNotEmpty) return custom;
@@ -27,10 +27,10 @@ Future<void> main() async {
   try {
     journal = Journal.open(path);
   } on JournalLocked {
-    runApp(const _StartupError('aThinkThings 已经在运行。'));
+    runApp(const _StartupError('aThinkThings is already running.'));
     return;
   } on FileSystemException catch (error) {
-    runApp(_StartupError('无法打开数据文件 $path\n$error'));
+    runApp(_StartupError('Could not open the data file $path\n$error'));
     return;
   }
 
@@ -46,7 +46,7 @@ Future<void> main() async {
       store: store,
       warning: journal.damagedLines == 0
           ? null
-          : '数据文件中有 ${journal.damagedLines} 行无法读取，已跳过（原内容仍保留在 $path）。',
+          : 'Unreadable lines skipped in the data file: ${journal.damagedLines}. They are still in $path.',
     ),
   );
 }

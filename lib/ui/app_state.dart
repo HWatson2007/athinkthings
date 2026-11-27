@@ -1,4 +1,4 @@
-/// 界面状态（当前视图、选中项等），不写入操作日志。
+/// UI state (current view, selection and so on); not written to the journal.
 library;
 
 import 'package:flutter/widgets.dart';
@@ -9,7 +9,7 @@ import '../data/store.dart';
 
 enum MainView { schedule, directory, trash }
 
-/// 正在编辑、尚未保存的内容。离开当前界面前要先写入。
+/// Edits not yet saved. They are written before leaving the current screen.
 class Drafts {
   final _pending = <bool Function()>{};
 
@@ -17,7 +17,7 @@ class Drafts {
 
   void remove(bool Function() flush) => _pending.remove(flush);
 
-  /// 全部写入；任何一项失败则返回 false。
+  /// Writes everything; false if any write failed.
   bool flush() {
     var saved = true;
     for (final flush in _pending.toList()) {
@@ -33,24 +33,24 @@ class UiState extends ChangeNotifier {
   final Store store;
   final drafts = Drafts();
 
-  /// 目录里被折叠的文件夹。
+  /// Folders collapsed in the directory.
   final collapsed = <String>{};
 
   MainView view = MainView.schedule;
 
-  /// null 表示跟随“今天”。
+  /// null follows today.
   CivilDate? _date;
   CivilDate? _month;
 
   String? selectedId;
   String? renamingId;
 
-  /// 目录里正在输入的新项目。
+  /// The new item being typed in the directory.
   ({ItemKind kind, String? parentId})? adding;
 
   CivilDate get date => _date ?? store.today;
 
-  /// 小日历显示的月份。
+  /// Month shown by the mini calendar.
   CivilDate get month => _month ?? CivilDate(date.year, date.month, 1);
 
   void showDate(CivilDate date) {
@@ -82,7 +82,7 @@ class UiState extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// 在目录中定位一个项目。
+  /// Locates an item in the directory.
   void reveal(String id) {
     final item = store.item(id);
     if (item == null || !drafts.flush()) return;
@@ -126,7 +126,7 @@ class UiState extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// 时间流逝后刷新界面（“现在”指示线、跨过零点）。
+  /// Refreshes time-dependent UI (the now line, crossing midnight).
   void tick() => notifyListeners();
 }
 

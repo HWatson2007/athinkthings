@@ -1,75 +1,80 @@
 # aThinkThings
 
-Linux 桌面上的日程管理应用，使用 Flutter（Dart）编写，数据只保存在本机。
+A schedule manager for the Linux desktop, written in Flutter (Dart). All data stays on your machine.
 
-## 运行
+## Running
 
-需要 Flutter 3.50 或更高版本，以及 Linux 桌面构建工具链（`flutter doctor` 可检查）。
+You need Flutter 3.50 or later and the Linux desktop toolchain (`flutter doctor` checks both).
 
 ```bash
 flutter run -d linux
 ```
 
-构建发布版：
+To make a release build:
 
 ```bash
 flutter build linux --release
 ```
 
-产物在 `build/linux/x64/release/bundle/`，整个目录一起拷贝即可运行其中的 `athinkthings`。
+The result is in `build/linux/x64/release/bundle/`. Copy the whole directory and run the
+`athinkthings` binary inside it.
 
-界面字体使用 Ubuntu Sans（Ubuntu 自带），找不到时用系统默认字体。
+The UI uses Ubuntu Sans (shipped with Ubuntu) and falls back to the system default font when it is
+not installed.
 
-## 功能
+## Features
 
-**日程**：显示某一天的安排，分为“全天”和按时间排列的时间线。在顶部输入框里回车即可添加；
-开头写时间（如 `9:30 晨会`）就是定时安排。
+**Schedule** shows one day, split into all-day entries and a timeline. Type into the box at the top
+and press Enter to add. Start with a time (such as `9:30 Standup`) to make a timed entry.
 
-**目录**：文件夹套文件夹的层级结构。右键或悬停可新建、重命名、移动、删除；也可以直接拖动。
+**Directory** is a hierarchy of folders inside folders. Right-click or hover to create, rename, move
+and delete, or drag items around.
 
-**详情**：点开任务后可改标题、日期、时间和位置，写备注，查看这个任务的全部操作历史。
+**Details**: select a task to change its title, date, time and folder, write a note, and read the
+full history of operations on it.
 
-**备注版本**：按 `Ctrl+S`、点“保存”或离开输入框都会生成一个新版本。每个版本可查看逐行差异，
-也可以恢复（恢复会生成新版本，不会抹掉中间的版本）。
+**Note revisions**: `Ctrl+S`, the Save button or leaving the field creates a new revision. Each one
+has a line diff and can be restored. Restoring creates a new revision and keeps the ones in between.
 
-**时区**：左下角手动指定，或跟随系统。
+**Time zone**: choose one at the bottom left, or follow the system.
 
-**已删除**：删除不会丢数据，可随时恢复。
+**Trash**: deleting loses nothing, and items can be restored at any time.
 
-| 快捷键 | 作用 |
+| Shortcut | Action |
 | --- | --- |
-| `Ctrl+1` / `Ctrl+2` | 日程 / 目录 |
-| `Ctrl+N` | 新建任务 |
-| `Alt+←` / `Alt+→` / `Alt+T` | 前一天 / 后一天 / 今天 |
-| `Ctrl+S` 或 `Ctrl+Enter` | 保存备注 |
-| `Esc` | 放弃单行输入 / 关闭详情 |
+| `Ctrl+1` / `Ctrl+2` | Schedule / Directory |
+| `Ctrl+N` | New task |
+| `Alt+←` / `Alt+→` / `Alt+T` | Previous day / next day / today |
+| `Ctrl+S` or `Ctrl+Enter` | Save the note |
+| `Esc` | Discard a single-line edit / close details |
 
-## 时间与时区
+## Time and time zones
 
-- 每次操作都记录发生时刻（UTC）和当时所用的时区。
-- **定时安排**是一个确定的时刻：换时区后，时间（以及可能的日期）随之换算。
-- **全天安排**只是一个日期，换时区不会移动。
-- 时区规则读取系统的 `/usr/share/zoneinfo`，随系统更新。
+- Every operation records when it happened (UTC) and the time zone in use.
+- A **timed entry** is a fixed instant. Changing time zone converts its time, and possibly its date.
+- An **all-day entry** is only a date and does not move between time zones.
+- Zone rules are read from the system's `/usr/share/zoneinfo` and update with the system.
 
-## 数据
+## Data
 
-默认位置：`~/.local/share/athinkthings/journal.jsonl`（遵循 `XDG_DATA_HOME`，
-可用环境变量 `ATHINKTHINGS_DATA_DIR` 覆盖）。
+The default location is `~/.local/share/athinkthings/journal.jsonl` (following `XDG_DATA_HOME`).
+The `ATHINKTHINGS_DATA_DIR` environment variable overrides the directory.
 
-文件每行是一条操作记录，只追加、从不改写，当前状态由全部记录推导得出。备份就是复制这个文件。
-同一份数据同时只能被一个实例打开。
+Each line of the file records one operation. The file is only appended to, never rewritten, and the
+current state is derived from all the records. To back up, copy the file. Only one instance can open
+the same data at a time.
 
-## 代码结构
+## Layout
 
 ```
-lib/core/   日期、时区、时间解析、逐行比较（与界面无关）
-lib/data/   事件、日志文件、状态（Store）
-lib/ui/     界面
-test/       单元测试与界面测试
+lib/core/   dates, time zones, time parsing, line diff (no UI)
+lib/data/   events, the journal file, application state (Store)
+lib/ui/     the interface
+test/       unit and widget tests
 ```
 
 ```bash
 flutter test
 ```
 
-时区测试会逐个对照系统 `date` 命令的结果。
+The time zone test compares every zone with the output of the system `date` command.

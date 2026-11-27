@@ -17,10 +17,10 @@ class DiffLine {
   String toString() => '${kind.name}:$text';
 }
 
-/// 超过这个规模时不再做最长公共子序列，直接整段替换。
+/// Above this size the changed block is replaced wholesale instead of compared.
 const _maxCells = 4000000;
 
-/// 按行比较两段文本（最长公共子序列）。
+/// Compares two texts line by line (longest common subsequence).
 List<DiffLine> diffLines(String before, String after) {
   final a = before.isEmpty ? <String>[] : before.split('\n');
   final b = after.isEmpty ? <String>[] : after.split('\n');
@@ -45,7 +45,7 @@ List<DiffLine> diffLines(String before, String after) {
   var i = 0;
   var j = 0;
   if (x.length * y.length <= _maxCells) {
-    // lengths[i][j]：x 从 i 起与 y 从 j 起的公共子序列长度。
+    // lengths[i][j]: common subsequence length of x from i and y from j.
     final lengths = List.generate(
       x.length + 1,
       (_) => List<int>.filled(y.length + 1, 0),

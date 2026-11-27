@@ -2,11 +2,11 @@ import 'dart:io';
 
 import 'package:flutter/services.dart';
 
-/// 启动时按文件加载界面字体。
+/// Loads the UI fonts from their files at startup.
 ///
-/// Flutter 的 Linux 引擎按名称查找系统字体并不可靠（实测找不到 Ubuntu Sans，
-/// 会静默退回默认字体），所以这里直接读文件。文件不存在时使用系统默认字体；
-/// 中文始终由系统字体回退提供。
+/// Flutter's Linux engine does not reliably find system fonts by name (Ubuntu Sans
+/// silently fell back to the default), so the files are read directly. When they are
+/// absent the system default is used; other scripts always come from system fallback.
 Future<void> loadUiFonts({
   String root = '/usr/share/fonts/truetype/ubuntu',
 }) async {

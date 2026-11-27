@@ -22,17 +22,17 @@ class Sidebar extends StatelessWidget {
     final (themeIcon, themeLabel, nextTheme) = switch (store.theme) {
       ThemeSetting.system => (
         Icons.brightness_auto_outlined,
-        '外观：跟随系统',
+        'Appearance: system',
         ThemeSetting.light,
       ),
       ThemeSetting.light => (
         Icons.light_mode_outlined,
-        '外观：浅色',
+        'Appearance: light',
         ThemeSetting.dark,
       ),
       ThemeSetting.dark => (
         Icons.dark_mode_outlined,
-        '外观：深色',
+        'Appearance: dark',
         ThemeSetting.system,
       ),
     };
@@ -51,7 +51,7 @@ class Sidebar extends StatelessWidget {
           const SizedBox(height: 20),
           _NavItem(
             icon: Icons.today_outlined,
-            label: '日程',
+            label: 'Schedule',
             shortcut: 'Ctrl 1',
             selected: ui.view == MainView.schedule,
             onTap: () => ui.showView(MainView.schedule),
@@ -59,13 +59,13 @@ class Sidebar extends StatelessWidget {
           const SizedBox(height: 2),
           _NavItem(
             icon: Icons.account_tree_outlined,
-            label: '目录',
+            label: 'Directory',
             shortcut: 'Ctrl 2',
             selected: ui.view == MainView.directory,
             onTap: () => ui.showView(MainView.directory),
           ),
           const SizedBox(height: 18),
-          // 窗口较矮时日历可以滚动。
+          // The calendar scrolls when the window is short.
           Expanded(
             child: SingleChildScrollView(
               child: MiniCalendar(
@@ -80,7 +80,7 @@ class Sidebar extends StatelessWidget {
           ),
           _NavItem(
             icon: Icons.delete_outline_rounded,
-            label: '已删除',
+            label: 'Trash',
             selected: ui.view == MainView.trash,
             onTap: () => ui.showView(MainView.trash),
           ),
@@ -211,8 +211,8 @@ class _ZoneButton extends StatelessWidget {
     final zone = store.zone;
     return Tooltip(
       message:
-          '时区：${zone.name}'
-          '${store.zoneSetting == null ? '（跟随系统）' : '（手动指定）'}',
+          'Time zone: ${zone.name}'
+          '${store.zoneSetting == null ? ' (following system)' : ' (set manually)'}',
       child: Hoverable(
         onTap: () => pickZone(context, store),
         builder: (context, hovered) => Container(

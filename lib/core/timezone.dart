@@ -1,8 +1,8 @@
-/// 直接读取系统的 IANA 时区数据库（TZif，RFC 8536）。
+/// Reads the system's IANA time zone database directly (TZif, RFC 8536).
 ///
-/// 时区规则随系统的 tzdata 软件包更新，应用本身不内置任何时区数据。
+/// Zone rules are updated with the system's tzdata package; none are bundled.
 ///
-/// 约定：「墙上时间」用 `DateTime.utc(...)` 的各个字段表示，它不是真正的 UTC 时刻。
+/// A wall-clock time is held in the fields of a `DateTime.utc(...)`; it is not a real UTC instant.
 library;
 
 import 'dart:io';
@@ -19,7 +19,7 @@ class Zone {
     this._rule,
   );
 
-  /// 固定偏移的时区（UTC 以及加载失败时的兜底）。
+  /// A fixed-offset zone (UTC, and the fallback when loading fails).
   Zone.fixed(this.name, [int offsetSeconds = 0])
     : _transitions = const [],
       _transitionOffsets = const [],
@@ -31,7 +31,7 @@ class Zone {
   final List<int> _transitionOffsets;
   final int _initialOffset;
 
-  /// 最后一次跳变之后适用的 POSIX TZ 规则。
+  /// The POSIX TZ rule that applies after the last transition.
   final _PosixRule? _rule;
 
   static Zone parse(String name, Uint8List bytes) {
@@ -41,7 +41,7 @@ class Zone {
     ({int version, List<int> counts}) header() {
       if (bytes.length < pos + 44 ||
           String.fromCharCodes(bytes, pos, pos + 4) != 'TZif') {
-        throw FormatException('不是 TZif 文件: $name');
+        throw FormatException('Not a TZif file: $name');
       }
       final version = bytes[pos + 4];
       final counts = [
@@ -54,7 +54,7 @@ class Zone {
     var head = header();
     var timeSize = 4;
     if (head.version >= 0x32) {
-      // 版本 2 及以上：跳过 32 位数据块，改读 64 位数据块。
+      // Version 2 and later: skip the 32-bit block and read the 64-bit one.
       final [isUt, isStd, leap, times, types, chars] = head.counts;
       pos += times * 5 + types * 6 + chars + leap * 8 + isStd + isUt;
       head = header();
@@ -113,16 +113,16 @@ class Zone {
     return _transitionOffsets[low];
   }
 
-  /// [instant] 这一时刻相对 UTC 的偏移（东为正）。
+  /// Offset from UTC at [instant], positive east of Greenwich.
   Duration offsetAt(DateTime instant) =>
       Duration(seconds: _offsetSeconds(_epochSeconds(instant)));
 
-  /// 把一个时刻换算成本时区的墙上时间。
+  /// Converts an instant to wall-clock time in this zone.
   DateTime toWall(DateTime instant) => instant.toUtc().add(offsetAt(instant));
 
-  /// 把本时区的墙上时间换算成时刻。
+  /// Converts a wall-clock time in this zone to an instant.
   ///
-  /// 夏令时回拨造成的重复时间取较早的一次；跳过的时间顺延到跳变之后。
+  /// A time repeated by a DST fall-back resolves to the earlier one; a skipped time moves past the gap.
   DateTime instantOf(CivilDate date, int minutes) {
     final wall = DateTime.utc(
       date.year,
@@ -146,7 +146,7 @@ class Zone {
       (t.millisecondsSinceEpoch / 1000).floor();
 }
 
-/// 形如 `PST8PDT,M3.2.0,M11.1.0` 的规则。
+/// A rule such as `PST8PDT,M3.2.0,M11.1.0`.
 class _PosixRule {
   _PosixRule(this.standard, [this.daylight, this.start, this.end]);
 
@@ -165,7 +165,7 @@ class _PosixRule {
   static _PosixRule? tryParse(String source) {
     final m = _pattern.firstMatch(source);
     if (m == null) return null;
-    // POSIX 的符号与常用写法相反：正数表示在 UTC 以西。
+    // POSIX signs are inverted: a positive value is west of UTC.
     final standard = -_seconds(m[1]!);
     if (m[3] == null) return _PosixRule(standard);
     final daylight = m[2] == null ? standard + 3600 : -_seconds(m[2]!);
@@ -194,7 +194,7 @@ class _PosixRule {
     ).year;
     final from = start!.localSeconds(year) - standard;
     final to = end!.localSeconds(year) - dst;
-    // from > to 说明夏令时跨年（南半球）。
+    // from > to means daylight time spans the new year (southern hemisphere).
     final inDaylight = from < to ? t >= from && t < to : t >= from || t < to;
     return inDaylight ? dst : standard;
   }
@@ -203,7 +203,7 @@ class _PosixRule {
 class _DayRule {
   _DayRule(this.kind, this.a, this.b, this.c, this.time);
 
-  /// `J`：不计 2 月 29 日的年内序号；`N`：从 0 起的年内序号；`M`：月.周.星期。
+  /// `J`: day of year, never counting Feb 29; `N`: zero-based day of year; `M`: month.week.weekday.
   final String kind;
   final int a;
   final int b;
@@ -228,7 +228,7 @@ class _DayRule {
     return _DayRule(julian ? 'J' : 'N', n, 0, 0, seconds);
   }
 
-  /// 该规则在 [year] 年对应的本地时间（以“当作 UTC”的秒数表示）。
+  /// Local time of the rule in [year], as seconds counted as if it were UTC.
   int localSeconds(int year) {
     final DateTime date;
     switch (kind) {
@@ -259,9 +259,9 @@ class ZoneDatabase {
 
   static final _validName = RegExp(r'^[A-Za-z0-9_+\-]+(/[A-Za-z0-9_+\-]+)*$');
 
-  /// 找不到或无法解析时返回 null。
+  /// Returns null when the zone is missing or cannot be parsed.
   Zone? find(String name) => _cache.putIfAbsent(name, () {
-    // 名称可能来自数据文件，先校验，避免读到数据库目录之外。
+    // Names may come from the data file; validate them so nothing outside the database is read.
     if (!_validName.hasMatch(name)) return null;
     try {
       return Zone.parse(name, File('$root/$name').readAsBytesSync());
@@ -272,7 +272,7 @@ class ZoneDatabase {
     }
   });
 
-  /// 供用户选择的时区名称。
+  /// Zone names offered to the user.
   List<String> get names => _names ??= _loadNames();
 
   List<String> _loadNames() {
@@ -290,7 +290,7 @@ class ZoneDatabase {
     return names.toList()..sort();
   }
 
-  /// 操作系统当前使用的时区名称。
+  /// Name of the zone the operating system currently uses.
   String systemZoneName({Map<String, String>? environment}) {
     final env = (environment ?? Platform.environment)['TZ'];
     if (env != null) {
@@ -305,13 +305,13 @@ class ZoneDatabase {
         if (find(name) != null) return name;
       }
     } on FileSystemException {
-      // 继续尝试下一种方式。
+      // Try the next method.
     }
     try {
       final name = File('/etc/timezone').readAsStringSync().trim();
       if (find(name) != null) return name;
     } on FileSystemException {
-      // 使用 UTC。
+      // Use UTC.
     }
     return 'UTC';
   }

@@ -1,4 +1,4 @@
-/// 设计令牌：颜色、字体与主题。界面代码只从这里取色。
+/// Design tokens: colours, fonts and theme. UI code takes all colours from here.
 library;
 
 import 'package:material_ui/material_ui.dart';
@@ -100,7 +100,7 @@ const _monoFallback = [
   'monospace',
 ];
 
-/// 正文字体样式。
+/// The body text style.
 TextStyle sans(
   double size, {
   Color? color,
@@ -117,7 +117,7 @@ TextStyle sans(
   letterSpacing: spacing,
 );
 
-/// 时间、时间戳等需要对齐的内容使用等宽字体。
+/// Monospace, for times and timestamps that need to line up.
 TextStyle mono(double size, {Color? color, FontWeight? weight}) => TextStyle(
   fontFamily: _mono,
   fontFamilyFallback: _monoFallback,

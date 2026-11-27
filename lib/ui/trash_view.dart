@@ -5,7 +5,7 @@ import 'format.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
-/// 已删除的项目。删除不会抹掉任何历史，随时可以恢复。
+/// Deleted items. Deleting erases no history; items can be restored at any time.
 class TrashView extends StatelessWidget {
   const TrashView({super.key});
 
@@ -28,11 +28,14 @@ class TrashView extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    '已删除',
+                    'Trash',
                     style: sans(28, color: p.ink, weight: FontWeight.w700),
                   ),
                   const SizedBox(height: 4),
-                  Text('内容和历史都还在，可以随时恢复', style: sans(13, color: p.inkSoft)),
+                  Text(
+                    'Contents and history are kept. Restore any time.',
+                    style: sans(13, color: p.inkSoft),
+                  ),
                 ],
               ),
             ),
@@ -40,8 +43,8 @@ class TrashView extends StatelessWidget {
               child: items.isEmpty
                   ? const EmptyState(
                       icon: Icons.delete_outline_rounded,
-                      title: '没有已删除的内容',
-                      hint: '删除的任务和文件夹会出现在这里',
+                      title: 'Trash is empty',
+                      hint: 'Deleted tasks and folders appear here',
                     )
                   : ListView.separated(
                       padding: const EdgeInsets.fromLTRB(32, 0, 32, 24),
@@ -72,15 +75,15 @@ class TrashView extends StatelessWidget {
                                     ),
                                     const SizedBox(height: 2),
                                     Text(
-                                      '删除于 ${stamp(item.deletedAt!, store.zone, store.today)}'
-                                      '  ·  原位置：${store.pathLabel(item.parentId)}',
+                                      'Deleted ${stamp(item.deletedAt!, store.zone, store.today, inline: true)}'
+                                      '  ·  from ${store.pathLabel(item.parentId)}',
                                       style: sans(12, color: p.inkFaint),
                                     ),
                                   ],
                                 ),
                               ),
                               AppButton(
-                                label: '恢复',
+                                label: 'Restore',
                                 icon: Icons.restore_rounded,
                                 onTap: () => store.restore(item.id),
                               ),

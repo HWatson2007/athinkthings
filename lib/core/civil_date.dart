@@ -1,12 +1,12 @@
-/// 不带时区的日历日期（年-月-日）。
+/// A calendar date (year, month, day) without a time zone.
 class CivilDate implements Comparable<CivilDate> {
   const CivilDate._(this.year, this.month, this.day);
 
-  /// 超出范围的月、日会自动进位，例如 11 月 31 日 → 12 月 1 日。
+  /// Out-of-range months and days roll over: November 31 is December 1.
   factory CivilDate(int year, int month, int day) =>
       CivilDate.of(DateTime.utc(year, month, day));
 
-  /// 取 [value] 的年月日字段，忽略时刻。
+  /// Takes the year, month and day of [value] and ignores the time of day.
   CivilDate.of(DateTime value) : this._(value.year, value.month, value.day);
 
   final int year;
@@ -27,15 +27,15 @@ class CivilDate implements Comparable<CivilDate> {
     return date.toString() == source ? date : null;
   }
 
-  /// 该日期零点（以 UTC 表示），只用于日期运算。
+  /// Midnight of this date as UTC; only used for date arithmetic.
   DateTime get asUtc => DateTime.utc(year, month, day);
 
-  /// 1 = 星期一 … 7 = 星期日。
+  /// 1 = Monday ... 7 = Sunday.
   int get weekday => asUtc.weekday;
 
   CivilDate addDays(int days) => CivilDate(year, month, day + days);
 
-  /// 按月移动；目标月份没有这一天时取该月最后一天。
+  /// Moves by whole months, clamping to the last day of the target month.
   CivilDate addMonths(int months) {
     final first = CivilDate(year, month + months, 1);
     final lastDay = DateTime.utc(first.year, first.month + 1, 0).day;

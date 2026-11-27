@@ -11,7 +11,7 @@ import 'widgets.dart';
 const _indent = 22.0;
 const _rowHeight = 38.0;
 
-/// 类似文件夹的层级结构。
+/// The folder-like hierarchy.
 class DirectoryView extends StatelessWidget {
   const DirectoryView({super.key});
 
@@ -65,7 +65,7 @@ class DirectoryView extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          '目录',
+                          'Directory',
                           style: sans(
                             28,
                             color: p.ink,
@@ -74,7 +74,7 @@ class DirectoryView extends StatelessWidget {
                         ),
                         const SizedBox(height: 4),
                         Text(
-                          '$folders 个文件夹  ·  $open 项未完成',
+                          '${plural(folders, 'folder')}  ·  ${plural(open, 'open task')}',
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: sans(13, color: p.inkSoft),
@@ -83,13 +83,13 @@ class DirectoryView extends StatelessWidget {
                     ),
                   ),
                   AppButton(
-                    label: '文件夹',
+                    label: 'Folder',
                     icon: Icons.create_new_folder_outlined,
                     onTap: () => ui.startAdding(ItemKind.folder),
                   ),
                   const SizedBox(width: 8),
                   AppButton(
-                    label: '任务',
+                    label: 'Task',
                     icon: Icons.add_rounded,
                     tone: ButtonTone.primary,
                     onTap: () => ui.startAdding(ItemKind.task),
@@ -98,7 +98,7 @@ class DirectoryView extends StatelessWidget {
               ),
             ),
             Expanded(
-              // 拖到空白处即移到根目录。
+              // Dropping on empty space moves to the root.
               child: _DropZone(
                 folderId: null,
                 builder: (context, active) => Container(
@@ -114,8 +114,9 @@ class DirectoryView extends StatelessWidget {
                   child: rows.isEmpty
                       ? const EmptyState(
                           icon: Icons.folder_open_rounded,
-                          title: '目录是空的',
-                          hint: '新建文件夹来归类，或直接新建任务',
+                          title: 'The directory is empty',
+                          hint:
+                              'Create a folder to organise, or just add a task',
                         )
                       : ListView(
                           padding: const EdgeInsets.symmetric(
@@ -134,7 +135,7 @@ class DirectoryView extends StatelessWidget {
   }
 }
 
-/// 接收拖拽并移入 [folderId]。
+/// Accepts a dragged item and moves it into [folderId].
 class _DropZone extends StatelessWidget {
   const _DropZone({required this.folderId, required this.builder});
 
@@ -193,13 +194,13 @@ class _TreeRow extends StatelessWidget {
       ),
       items: [
         if (item.isFolder) ...[
-          entry('task', Icons.add_task_rounded, '在此新建任务'),
-          entry('folder', Icons.create_new_folder_outlined, '在此新建文件夹'),
-          entry('info', Icons.info_outline_rounded, '备注与历史'),
+          entry('task', Icons.add_task_rounded, 'New task here'),
+          entry('folder', Icons.create_new_folder_outlined, 'New folder here'),
+          entry('info', Icons.info_outline_rounded, 'Notes and history'),
         ],
-        entry('rename', Icons.edit_outlined, '重命名'),
-        entry('move', Icons.drive_file_move_outline, '移动到…'),
-        entry('delete', Icons.delete_outline_rounded, '删除'),
+        entry('rename', Icons.edit_outlined, 'Rename'),
+        entry('move', Icons.drive_file_move_outline, 'Move to…'),
+        entry('delete', Icons.delete_outline_rounded, 'Delete'),
       ],
     );
     if (!context.mounted) return;
@@ -306,14 +307,14 @@ class _TreeRow extends StatelessWidget {
             if (item.isFolder)
               IconAction(
                 icon: Icons.add_rounded,
-                tooltip: '在此新建任务',
+                tooltip: 'New task here',
                 size: 26,
                 onTap: () => ui.startAdding(ItemKind.task, item.id),
               ),
             Builder(
               builder: (button) => IconAction(
                 icon: Icons.more_horiz_rounded,
-                tooltip: '更多操作',
+                tooltip: 'More actions',
                 size: 26,
                 onTap: () {
                   final box = button.findRenderObject()! as RenderBox;
@@ -328,7 +329,7 @@ class _TreeRow extends StatelessWidget {
     );
 
     final tile = _DropZone(
-      // 拖到任务行上，移到该任务所在的文件夹。
+      // Dropping on a task row moves into that task's folder.
       folderId: item.isFolder ? item.id : item.parentId,
       builder: (context, dropping) => Hoverable(
         onTap: () {
@@ -373,7 +374,7 @@ class _Trailing extends StatelessWidget {
     final p = context.palette;
 
     if (item.isFolder) {
-      // 包含所有子文件夹里未完成的任务。
+      // Includes unfinished tasks in all subfolders.
       int openIn(String folderId) => store
           .children(folderId)
           .fold(
@@ -404,7 +405,7 @@ class _Trailing extends StatelessWidget {
   }
 }
 
-/// 回车创建后保留输入行，便于连续添加。
+/// The input row stays after Enter so items can be added one after another.
 class _NewItemRow extends StatefulWidget {
   const _NewItemRow({
     super.key,
@@ -505,7 +506,10 @@ class _NewItemRowState extends State<_NewItemRow> {
                 controller: _controller,
                 focusNode: _focus,
                 style: sans(14, color: p.ink),
-                decoration: bareInput(context, hint: folder ? '文件夹名称' : '任务名称'),
+                decoration: bareInput(
+                  context,
+                  hint: folder ? 'Folder name' : 'Task name',
+                ),
                 onEditingComplete: () {
                   if (_controller.text.trim().isEmpty) {
                     _cancel();

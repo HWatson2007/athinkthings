@@ -9,10 +9,10 @@ import 'package:flutter_test/flutter_test.dart';
 void main() {
   final zones = ZoneDatabase();
 
-  group('时区', () {
-    test('偏移量与系统 date 命令一致（全部可选时区，含 2037 年之后）', () {
+  group('time zones', () {
+    test('offsets match the system date command (all zones, past 2037)', () {
       final instants = <int>[];
-      // 1971 到 2060 年，约每 11 天取一个时刻，错开时分以覆盖跳变两侧。
+      // An instant about every 11 days from 1971 to 2060, at drifting times of day.
       for (
         var t = DateTime.utc(1971).millisecondsSinceEpoch ~/ 1000;
         t < DateTime.utc(2060).millisecondsSinceEpoch ~/ 1000;
@@ -60,56 +60,56 @@ void main() {
       expect(mismatches, isEmpty);
     }, timeout: const Timeout(Duration(minutes: 5)));
 
-    test('墙上时间换算成时刻', () {
+    test('wall-clock time to instant', () {
       final la = zones.find('America/Los_Angeles')!;
       final shanghai = zones.find('Asia/Shanghai')!;
       expect(
         shanghai.instantOf(CivilDate(2026, 11, 27), 9 * 60),
         DateTime.utc(2026, 11, 27, 1),
       );
-      // 春季跳过的 02:30 顺延为 03:30。
+      // Spring forward: the skipped 02:30 becomes 03:30.
       expect(
         la.instantOf(CivilDate(2026, 3, 8), 150),
         DateTime.utc(2026, 3, 8, 10, 30),
       );
-      // 秋季重复的 01:30 取较早的一次（夏令时）。
+      // Fall back: the repeated 01:30 resolves to the earlier (daylight) one.
       expect(
         la.instantOf(CivilDate(2026, 11, 1), 90),
         DateTime.utc(2026, 11, 1, 8, 30),
       );
     });
 
-    test('拒绝越界的时区名称', () {
+    test('rejects names outside the database', () {
       expect(zones.find('../../etc/passwd'), isNull);
       expect(zones.find('/etc/localtime'), isNull);
       expect(zones.find('Nowhere/City'), isNull);
     });
   });
 
-  test('日期运算', () {
+  test('date arithmetic', () {
     expect(CivilDate(2026, 11, 31), CivilDate(2026, 12, 1));
     expect(CivilDate(2026, 1, 31).addMonths(1), CivilDate(2026, 2, 28));
     expect(CivilDate(2026, 12, 31).addDays(1).toString(), '2027-01-01');
     expect(CivilDate.tryParse('2026-02-30'), isNull);
   });
 
-  test('时间输入', () {
+  test('time input', () {
     expect(parseTimeOfDay('9'), 540);
     expect(parseTimeOfDay('930'), 570);
-    expect(parseTimeOfDay('09：30'), 570);
+    expect(parseTimeOfDay('09\uFF1A30'), 570);
     expect(parseTimeOfDay('24:00'), isNull);
     expect(parseTimeOfDay('abc'), isNull);
   });
 
-  test('快速添加', () {
-    expect(parseQuickAdd('9:30 晨会'), (minutes: 570, title: '晨会'));
-    expect(parseQuickAdd('14：00复盘'), (minutes: 840, title: '复盘'));
-    expect(parseQuickAdd('2026 年计划'), (minutes: null, title: '2026 年计划'));
-    expect(parseQuickAdd('99:99 乱写'), (minutes: null, title: '99:99 乱写'));
-    expect(parseQuickAdd('1:100 模型'), (minutes: null, title: '1:100 模型'));
+  test('quick add', () {
+    expect(parseQuickAdd('9:30 Standup'), (minutes: 570, title: 'Standup'));
+    expect(parseQuickAdd('14\uFF1A00Review'), (minutes: 840, title: 'Review'));
+    expect(parseQuickAdd('2026 plans'), (minutes: null, title: '2026 plans'));
+    expect(parseQuickAdd('99:99 junk'), (minutes: null, title: '99:99 junk'));
+    expect(parseQuickAdd('1:100 model'), (minutes: null, title: '1:100 model'));
   });
 
-  test('按行比较', () {
+  test('line diff', () {
     expect(diffLines('a\nb\nc', 'a\nx\nc\nd'), const [
       DiffLine(DiffKind.same, 'a'),
       DiffLine(DiffKind.removed, 'b'),

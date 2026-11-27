@@ -10,7 +10,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 class _FailingSink implements EventSink {
   @override
-  void append(LogEvent event) => throw const FileSystemException('磁盘已满');
+  void append(LogEvent event) => throw const FileSystemException('disk full');
 }
 
 void main() {
@@ -45,27 +45,31 @@ void main() {
     dir.deleteSync(recursive: true);
   });
 
-  test('记录每次操作的时间，重启后状态一致', () {
+  test('records when each operation happened and reloads the same state', () {
     var store = open();
-    final folder = store.create(ItemKind.folder, '工作')!;
-    final task = store.create(ItemKind.task, '周报', parentId: folder.id)!;
+    final folder = store.create(ItemKind.folder, 'Work')!;
+    final task = store.create(
+      ItemKind.task,
+      'Weekly report',
+      parentId: folder.id,
+    )!;
     now = DateTime.utc(2026, 11, 27, 2);
     store.setDone(task.id, true);
     now = DateTime.utc(2026, 11, 27, 3);
-    store.setNote(task.id, '第一版');
+    store.setNote(task.id, 'first');
     now = DateTime.utc(2026, 11, 27, 4);
-    store.setNote(task.id, '第二版');
+    store.setNote(task.id, 'second');
 
     store = reopen();
     final loaded = store.item(task.id)!;
     expect(loaded.createdAt, DateTime.utc(2026, 11, 27, 1));
     expect(loaded.completedAt, DateTime.utc(2026, 11, 27, 2));
     expect(loaded.updatedAt, DateTime.utc(2026, 11, 27, 4));
-    expect(loaded.note, '第二版');
+    expect(loaded.note, 'second');
     expect(loaded.parentId, folder.id);
     expect(
       [for (final v in store.noteVersions(task.id)) (v.number, v.text)],
-      [(1, '第一版'), (2, '第二版')],
+      [(1, 'first'), (2, 'second')],
     );
     expect(store.noteVersions(task.id).first.event.at.hour, 3);
     expect(store.historyOf(task.id).map((e) => e.type), [
@@ -77,10 +81,10 @@ void main() {
     expect(store.historyOf(task.id).first.zone, 'Asia/Shanghai');
   });
 
-  test('没有实际变化时不写日志', () {
+  test('nothing is logged when nothing changes', () {
     final store = open();
-    final task = store.create(ItemKind.task, '甲')!;
-    store.rename(task.id, '  甲 ');
+    final task = store.create(ItemKind.task, 'Alpha')!;
+    store.rename(task.id, '  Alpha ');
     store.setDone(task.id, false);
     store.setNote(task.id, '');
     store.move(task.id, null);
@@ -89,17 +93,17 @@ void main() {
     expect(store.create(ItemKind.task, '   '), isNull);
   });
 
-  test('定时安排随时区换算，全天安排不移动', () {
+  test('timed entries follow the time zone, all-day entries do not', () {
     var store = open();
     final date = CivilDate(2026, 11, 27);
     final timed = store.create(
       ItemKind.task,
-      '定时',
+      'Timed',
       schedule: store.scheduleFor(date, 9 * 60),
     )!;
     final allDay = store.create(
       ItemKind.task,
-      '全天',
+      'All day',
       schedule: store.scheduleFor(date, null),
     )!;
     expect(store.agenda(date).map((e) => e.item.id), [allDay.id, timed.id]);
@@ -117,7 +121,7 @@ void main() {
     expect(store.zone.name, 'Asia/Shanghai');
   });
 
-  test('移动文件夹不能形成环', () {
+  test('a folder cannot be moved into itself', () {
     final store = open();
     final a = store.create(ItemKind.folder, 'a')!;
     final b = store.create(ItemKind.folder, 'b', parentId: a.id)!;
@@ -126,13 +130,13 @@ void main() {
     expect(store.pathLabel(b.id), 'a / b');
   });
 
-  test('删除文件夹隐藏其内容，恢复后重新出现', () {
+  test('deleting a folder hides its contents until restored', () {
     var store = open();
     final date = CivilDate(2026, 11, 27);
-    final folder = store.create(ItemKind.folder, '夹')!;
+    final folder = store.create(ItemKind.folder, 'Box')!;
     final task = store.create(
       ItemKind.task,
-      '事',
+      'Errand',
       parentId: folder.id,
       schedule: AllDay(date),
     )!;
@@ -146,10 +150,10 @@ void main() {
     expect(store.agenda(date).single.item.id, task.id);
   });
 
-  test('上级仍被删除时恢复到根目录', () {
+  test('restoring under a deleted parent moves to the root', () {
     final store = open();
-    final folder = store.create(ItemKind.folder, '夹')!;
-    final task = store.create(ItemKind.task, '事', parentId: folder.id)!;
+    final folder = store.create(ItemKind.folder, 'Box')!;
+    final task = store.create(ItemKind.task, 'Errand', parentId: folder.id)!;
     store.delete(task.id);
     store.delete(folder.id);
     store.restore(task.id);
@@ -157,9 +161,9 @@ void main() {
     expect(store.isVisible(store.item(task.id)!), isTrue);
   });
 
-  test('日志只追加；残缺的末行不影响后续写入', () {
+  test('the journal only appends; a torn last line is harmless', () {
     var store = open();
-    store.create(ItemKind.task, '完整');
+    store.create(ItemKind.task, 'complete');
     journal.close();
     final file = File('${dir.path}/journal.jsonl');
     file.writeAsStringSync('{"v":1,"id":"x","at', mode: FileMode.append);
@@ -167,14 +171,14 @@ void main() {
 
     store = open();
     expect(journal.damagedLines, 1);
-    store.create(ItemKind.task, '之后');
+    store.create(ItemKind.task, 'later');
     expect(file.readAsStringSync(), startsWith(before));
 
     store = reopen();
-    expect(store.children(null).map((i) => i.title), ['完整', '之后']);
+    expect(store.children(null).map((i) => i.title), ['complete', 'later']);
   });
 
-  test('同一份数据不能被打开两次', () {
+  test('the same data cannot be opened twice', () {
     open();
     expect(
       () => Journal.open('${dir.path}/journal.jsonl'),
@@ -182,15 +186,15 @@ void main() {
     );
   });
 
-  test('写入失败时状态保持不变并给出提示', () {
+  test('a failed write leaves state unchanged and reports it', () {
     open();
     final store = Store(
       sink: _FailingSink(),
       zones: zones,
       systemZoneName: 'UTC',
     );
-    expect(store.create(ItemKind.task, '甲'), isNull);
+    expect(store.create(ItemKind.task, 'Alpha'), isNull);
     expect(store.children(null), isEmpty);
-    expect(store.error, contains('磁盘已满'));
+    expect(store.error, contains('disk full'));
   });
 }

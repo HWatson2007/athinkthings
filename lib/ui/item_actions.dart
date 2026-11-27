@@ -1,4 +1,4 @@
-/// 目录与详情面板共用的操作。
+/// Actions shared by the directory and the detail panel.
 library;
 
 import 'package:material_ui/material_ui.dart';
@@ -16,7 +16,7 @@ Future<void> moveItem(BuildContext context, Item item) async {
   scope.store.move(item.id, target.folderId);
 }
 
-/// 删除可以撤销，所以不弹确认框。
+/// Deleting can be undone, so there is no confirmation dialog.
 void deleteItem(BuildContext context, Item item) {
   final scope = AppScope.of(context);
   final store = scope.store;
@@ -25,7 +25,7 @@ void deleteItem(BuildContext context, Item item) {
   if (!store.delete(item.id)) return;
   showToast(
     context,
-    '已删除“${item.title}”',
+    'Deleted “${item.title}”',
     onUndo: () => store.restore(item.id),
   );
 }

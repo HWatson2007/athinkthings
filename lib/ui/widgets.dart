@@ -1,4 +1,4 @@
-/// 各视图共用的小组件。
+/// Small widgets shared by the views.
 library;
 
 import 'package:flutter/services.dart';
@@ -7,7 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import 'app_state.dart';
 import 'theme.dart';
 
-/// 鼠标悬停和点击的统一处理。
+/// Common hover and click handling.
 class Hoverable extends StatefulWidget {
   const Hoverable({
     super.key,
@@ -174,7 +174,7 @@ class AppButton extends StatelessWidget {
   }
 }
 
-/// 圆形勾选框。
+/// A round checkbox.
 class CheckDot extends StatelessWidget {
   const CheckDot({
     super.key,
@@ -192,7 +192,7 @@ class CheckDot extends StatelessWidget {
     final p = context.palette;
     return Semantics(
       checked: done,
-      label: done ? '取消完成' : '标记完成',
+      label: done ? 'Mark as not done' : 'Mark as done',
       child: Hoverable(
         onTap: onTap,
         builder: (context, hovered) => Padding(
@@ -223,21 +223,21 @@ class CheckDot extends StatelessWidget {
   }
 }
 
-/// 没有边框和底色的输入框装饰。
+/// Input decoration without border or fill.
 InputDecoration bareInput(BuildContext context, {String? hint, double? size}) =>
     InputDecoration.collapsed(
       hintText: hint,
       hintStyle: sans(size ?? 14, color: context.palette.inkFaint),
     );
 
-/// 整个窗口是否失去了焦点。桌面上这时输入框也会暂时失焦，回到窗口后恢复；
-/// 单行输入框不能在这种时候提交，否则会把输入到一半的内容记下来。
+/// Whether the whole window has lost focus. On desktop, fields briefly lose focus then and get it
+/// back later; single-line fields must not commit at that point, or half-typed text is recorded.
 bool windowInactive() {
   final state = WidgetsBinding.instance.lifecycleState;
   return state != null && state != AppLifecycleState.resumed;
 }
 
-/// 回车或失去焦点时提交的单行输入框，Esc 撤销修改。
+/// A single-line field that commits on Enter or blur; Esc reverts.
 class CommitField extends StatefulWidget {
   const CommitField({
     super.key,
@@ -252,13 +252,13 @@ class CommitField extends StatefulWidget {
 
   final String value;
 
-  /// 返回 false 表示写入失败，保留输入内容。
+  /// Returning false means the write failed and the input is kept.
   final bool Function(String text) onCommit;
   final TextStyle style;
   final String? hint;
   final bool autofocus;
 
-  /// 失去焦点之后调用。
+  /// Called after focus is lost.
   final VoidCallback? onDone;
   final int? maxLines;
 
@@ -303,7 +303,7 @@ class _CommitFieldState extends State<CommitField> {
     final text = _controller.text;
     if (text == widget.value) return true;
     if (!widget.onCommit(text)) return false;
-    // 提交后值可能没有变化（输入无效或等价写法），还原显示。
+    // The value may be unchanged (invalid or equivalent input); show it again.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted && !_focus.hasFocus) _controller.text = widget.value;
     });
@@ -381,7 +381,7 @@ class EmptyState extends StatelessWidget {
   }
 }
 
-/// 统一样式的对话框。
+/// The app's dialog style.
 Future<T?> showAppDialog<T>(
   BuildContext context, {
   required double width,
@@ -404,7 +404,7 @@ Future<T?> showAppDialog<T>(
   },
 );
 
-/// 底部短暂出现的提示，可带“撤销”。
+/// A short-lived message at the bottom, optionally with Undo.
 void showToast(BuildContext context, String message, {VoidCallback? onUndo}) {
   final p = context.palette;
   final messenger = ScaffoldMessenger.of(context);
@@ -425,7 +425,11 @@ void showToast(BuildContext context, String message, {VoidCallback? onUndo}) {
       ),
       action: onUndo == null
           ? null
-          : SnackBarAction(label: '撤销', textColor: p.canvas, onPressed: onUndo),
+          : SnackBarAction(
+              label: 'Undo',
+              textColor: p.canvas,
+              onPressed: onUndo,
+            ),
     ),
   );
 }

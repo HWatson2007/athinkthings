@@ -20,7 +20,7 @@ class AThinkThingsApp extends StatefulWidget {
 
   final Store store;
 
-  /// 启动时需要告知用户的问题。
+  /// A problem to report at startup.
   final String? warning;
 
   @override
@@ -48,7 +48,7 @@ class _AThinkThingsAppState extends State<AThinkThingsApp> {
     });
   }
 
-  /// 关闭窗口前写入尚未保存的内容。写入失败时拦下一次。
+  /// Saves pending edits before the window closes. A failed write blocks it once.
   Future<AppExitResponse> _onExit() async {
     if (_ui.drafts.flush() || _exitRefused) return AppExitResponse.exit;
     _exitRefused = true;
@@ -80,9 +80,6 @@ class _AThinkThingsAppState extends State<AThinkThingsApp> {
           ThemeSetting.light => ThemeMode.light,
           ThemeSetting.dark => ThemeMode.dark,
         },
-        locale: const Locale('zh', 'CN'),
-        supportedLocales: const [Locale('zh', 'CN')],
-        localizationsDelegates: GlobalMaterialLocalizations.delegates,
         home: _Shell(warning: widget.warning),
       ),
     ),
@@ -111,7 +108,7 @@ class _ShellState extends State<_Shell> {
         ? selected
         : null;
 
-    // 单键快捷键会抢走输入框里的按键，所以一律带修饰键。
+    // Single-key shortcuts would steal keys from text fields, so all use a modifier.
     return CallbackShortcuts(
       bindings: {
         const SingleActivator(LogicalKeyboardKey.digit1, control: true): () =>
@@ -133,7 +130,7 @@ class _ShellState extends State<_Shell> {
             ui.showDate(store.today),
         const SingleActivator(LogicalKeyboardKey.escape): () => ui.select(null),
       },
-      // 输入框失焦后焦点退回到这个焦点域，它在快捷键之内，快捷键才不会失灵。
+      // Unfocused fields hand focus to this scope; it sits inside the shortcuts, so they keep working.
       child: FocusScope(
         autofocus: true,
         child: Scaffold(
@@ -189,7 +186,11 @@ class _Banner extends StatelessWidget {
           Expanded(
             child: Text(message, style: sans(13, color: p.ink)),
           ),
-          IconAction(icon: Icons.close_rounded, tooltip: '知道了', onTap: onClose),
+          IconAction(
+            icon: Icons.close_rounded,
+            tooltip: 'Dismiss',
+            onTap: onClose,
+          ),
         ],
       ),
     );

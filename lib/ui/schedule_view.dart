@@ -11,7 +11,7 @@ import 'widgets.dart';
 
 const _timeColumn = 52.0;
 
-/// 某一天的安排。
+/// The schedule of one day.
 class ScheduleView extends StatelessWidget {
   const ScheduleView({super.key});
 
@@ -42,8 +42,8 @@ class ScheduleView extends StatelessWidget {
               child: entries.isEmpty
                   ? const EmptyState(
                       icon: Icons.wb_twilight_rounded,
-                      title: '这一天还没有安排',
-                      hint: '在上面输入内容，按回车添加',
+                      title: 'Nothing scheduled for this day',
+                      hint: 'Type above and press Enter to add',
                     )
                   : _Agenda(entries: entries),
             ),
@@ -69,7 +69,7 @@ class _Header extends StatelessWidget {
     final relative = relativeDay(date, store.today);
     final done = entries.where((e) => e.item.isDone).length;
 
-    return Row(
+    final title = Row(
       crossAxisAlignment: CrossAxisAlignment.end,
       children: [
         Text(
@@ -124,10 +124,10 @@ class _Header extends StatelessWidget {
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  // 当年省略年份，窄窗口下才放得下。
-                  '${date.year == store.today.year ? '' : '${date.year}年'}'
-                  '${date.month}月'
-                  '${entries.isEmpty ? '' : '  ·  完成 $done/${entries.length}'}',
+                  '${monthName(date)}'
+                  '${date.year == store.today.year ? '' : ' ${date.year}'}'
+                  '${entries.isEmpty ? '' : '  ·  $done of ${entries.length} done'}',
+                  maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: sans(13, color: p.inkSoft),
                 ),
@@ -135,22 +135,44 @@ class _Header extends StatelessWidget {
             ),
           ),
         ),
+      ],
+    );
+
+    final navigation = Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
         IconAction(
           icon: Icons.chevron_left_rounded,
-          tooltip: '前一天（Alt ←）',
+          tooltip: 'Previous day (Alt ←)',
           size: 30,
           onTap: () => ui.showDate(date.addDays(-1)),
         ),
         const SizedBox(width: 4),
-        AppButton(label: '今天', onTap: () => ui.showDate(store.today)),
+        AppButton(label: 'Today', onTap: () => ui.showDate(store.today)),
         const SizedBox(width: 4),
         IconAction(
           icon: Icons.chevron_right_rounded,
-          tooltip: '后一天（Alt →）',
+          tooltip: 'Next day (Alt →)',
           size: 30,
           onTap: () => ui.showDate(date.addDays(1)),
         ),
       ],
+    );
+
+    return LayoutBuilder(
+      builder: (context, constraints) => constraints.maxWidth < 440
+          // The buttons move below when the date would not fit beside them.
+          ? Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [title, const SizedBox(height: 8), navigation],
+            )
+          : Row(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                Expanded(child: title),
+                navigation,
+              ],
+            ),
     );
   }
 }
@@ -187,7 +209,7 @@ class _QuickAddState extends State<_QuickAdd> {
       input.title,
       schedule: scope.store.scheduleFor(scope.ui.date, input.minutes),
     );
-    // 写入失败时保留输入内容。
+    // Keep the text if the write failed.
     if (created != null) _controller.clear();
   }
 
@@ -217,8 +239,11 @@ class _QuickAddState extends State<_QuickAdd> {
               controller: _controller,
               focusNode: _focus,
               style: sans(14, color: p.ink),
-              decoration: bareInput(context, hint: '添加安排，开头写时间可定时，如 9:30 晨会'),
-              // 回车后保持焦点，方便连续录入。
+              decoration: bareInput(
+                context,
+                hint: 'Add a task, e.g. 9:30 Standup',
+              ),
+              // Keep focus after Enter so entries can be typed one after another.
               onEditingComplete: _submit,
             ),
           ),
@@ -243,7 +268,7 @@ class _Agenda extends StatelessWidget {
 
     final allDay = entries.where((e) => e.minutes == null).toList();
     final timed = entries.where((e) => e.minutes != null).toList();
-    // “现在”线插在第一条尚未到点的安排之前。
+    // The now line goes before the first entry that is still ahead.
     var nowAt = timed.indexWhere((e) => e.minutes! > now);
     if (nowAt < 0) nowAt = timed.length;
 
@@ -251,11 +276,11 @@ class _Agenda extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(24, 6, 24, 24),
       children: [
         if (allDay.isNotEmpty) ...[
-          const _SectionLabel('全天'),
+          const _SectionLabel('ALL DAY'),
           for (final entry in allDay) _EntryRow(entry),
         ],
         if (timed.isNotEmpty) ...[
-          const _SectionLabel('时间线'),
+          const _SectionLabel('TIMELINE'),
           for (var i = 0; i < timed.length; i++) ...[
             if (isToday && i == nowAt) _NowLine(now),
             _EntryRow(timed[i]),
@@ -396,7 +421,8 @@ class _EntryText extends StatelessWidget {
     final firstNoteLine = item.note.trim().split('\n').first;
     final completed = item.completedAt;
     final meta = [
-      if (completed != null) '完成于 ${stamp(completed, store.zone, store.today)}',
+      if (completed != null)
+        'Done ${stamp(completed, store.zone, store.today, inline: true)}',
       if (item.parentId != null) store.pathLabel(item.parentId),
       if (firstNoteLine.isNotEmpty) firstNoteLine,
     ];

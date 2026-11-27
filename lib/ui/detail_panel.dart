@@ -11,7 +11,7 @@ import 'pickers.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
-/// 右侧详情：标题、安排、备注和历史。
+/// Right-hand panel: title, schedule, note and history.
 class DetailPanel extends StatelessWidget {
   const DetailPanel({super.key, required this.item});
 
@@ -25,7 +25,7 @@ class DetailPanel extends StatelessWidget {
     final p = context.palette;
 
     return Container(
-      // 窄窗口下让出一些空间给中间的列表。
+      // Give the list in the middle more room in narrow windows.
       width: MediaQuery.sizeOf(context).width < 1100 ? 320 : 360,
       decoration: BoxDecoration(
         color: p.canvas,
@@ -49,17 +49,17 @@ class DetailPanel extends StatelessWidget {
                 if (ui.view != MainView.directory)
                   IconAction(
                     icon: Icons.account_tree_outlined,
-                    tooltip: '在目录中显示',
+                    tooltip: 'Show in directory',
                     onTap: () => ui.reveal(item.id),
                   ),
                 IconAction(
                   icon: Icons.delete_outline_rounded,
-                  tooltip: '删除',
+                  tooltip: 'Delete',
                   onTap: () => deleteItem(context, item),
                 ),
                 IconAction(
                   icon: Icons.close_rounded,
-                  tooltip: '关闭（Esc）',
+                  tooltip: 'Close (Esc)',
                   onTap: () => ui.select(null),
                 ),
               ],
@@ -67,7 +67,7 @@ class DetailPanel extends StatelessWidget {
           ),
           Expanded(
             child: ListView(
-              // 切换项目时重建全部输入框。
+              // Rebuild every field when another item is shown.
               key: ValueKey(item.id),
               padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
               children: [
@@ -113,9 +113,9 @@ class DetailPanel extends StatelessWidget {
                 const SizedBox(height: 8),
                 Text(
                   [
-                    '创建于 ${stamp(item.createdAt, store.zone, store.today)}',
+                    'Created ${stamp(item.createdAt, store.zone, store.today, inline: true)}',
                     if (item.completedAt != null)
-                      '完成于 ${stamp(item.completedAt!, store.zone, store.today)}',
+                      'Done ${stamp(item.completedAt!, store.zone, store.today, inline: true)}',
                   ].join('\n'),
                   style: sans(12, color: p.inkFaint, height: 1.6),
                 ),
@@ -123,17 +123,17 @@ class DetailPanel extends StatelessWidget {
                 if (!item.isFolder) _ScheduleRows(item: item),
                 _Property(
                   icon: Icons.folder_outlined,
-                  label: '位置',
+                  label: 'Folder',
                   child: _PropertyButton(
                     text: store.pathLabel(item.parentId),
                     onTap: () => moveItem(context, item),
                   ),
                 ),
                 const SizedBox(height: 18),
-                const _Heading('备注'),
+                const _Heading('NOTES'),
                 _NoteEditor(item: item),
                 const SizedBox(height: 22),
-                const _Heading('历史'),
+                const _Heading('HISTORY'),
                 HistoryList(item: item),
               ],
             ),
@@ -160,15 +160,14 @@ class _ScheduleRows extends StatelessWidget {
       children: [
         _Property(
           icon: Icons.event_outlined,
-          label: '日期',
+          label: 'Date',
           child: Row(
             children: [
               Flexible(
                 child: _PropertyButton(
                   text: local == null
-                      ? '未安排'
-                      : '${local.date.month}月${local.date.day}日 '
-                            '${weekdayName(local.date)}',
+                      ? 'Not scheduled'
+                      : longDate(local.date, store.today),
                   muted: local == null,
                   onTap: () async {
                     final date = await pickDate(
@@ -177,7 +176,7 @@ class _ScheduleRows extends StatelessWidget {
                       selected: local?.date,
                     );
                     if (date == null) return;
-                    // 时间可能刚在别处改过，这里重新读取。
+                    // The time may have just been edited elsewhere, so read it again.
                     final current = item.schedule;
                     store.setSchedule(
                       item.id,
@@ -194,7 +193,7 @@ class _ScheduleRows extends StatelessWidget {
               if (local != null)
                 IconAction(
                   icon: Icons.close_rounded,
-                  tooltip: '取消安排',
+                  tooltip: 'Unschedule',
                   size: 22,
                   onTap: () => store.setSchedule(item.id, null),
                 ),
@@ -204,17 +203,17 @@ class _ScheduleRows extends StatelessWidget {
         if (local != null)
           _Property(
             icon: Icons.schedule_rounded,
-            label: '时间',
+            label: 'Time',
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 8),
               child: CommitField(
                 key: const ValueKey('detail-time'),
                 value: local.minutes == null ? '' : clock(local.minutes!),
-                hint: '全天',
+                hint: 'All day',
                 style: mono(13.5, color: p.ink),
                 onCommit: (text) {
                   final minutes = parseTimeOfDay(text);
-                  // 无法识别的输入直接还原。
+                  // Unrecognised input simply reverts.
                   if (minutes == null && text.trim().isNotEmpty) return true;
                   return store.setSchedule(
                     item.id,
@@ -227,11 +226,11 @@ class _ScheduleRows extends StatelessWidget {
         if (schedule is Timed && schedule.zone != store.zone.name)
           _Property(
             icon: Icons.public_rounded,
-            label: '时区',
+            label: 'Zone',
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 8),
               child: Text(
-                '设定于 ${zoneCity(schedule.zone)}',
+                'Set in ${zoneCity(schedule.zone)}',
                 style: sans(12.5, color: p.inkSoft),
               ),
             ),
@@ -328,7 +327,7 @@ class _Heading extends StatelessWidget {
   );
 }
 
-/// 备注编辑器。每次保存（Ctrl+S、按钮或离开输入框）形成一个版本。
+/// Note editor. Each save (Ctrl+S, the button, or leaving the field) is a revision.
 class _NoteEditor extends StatefulWidget {
   const _NoteEditor({required this.item});
 
@@ -342,7 +341,7 @@ class _NoteEditorState extends State<_NoteEditor> {
   late final _controller = TextEditingController(text: widget.item.note);
   final _focus = FocusNode();
 
-  /// 编辑器当前内容所基于的已保存版本。
+  /// The saved text the editor content is based on.
   late String _base = widget.item.note;
   Drafts? _drafts;
 
@@ -365,7 +364,7 @@ class _NoteEditorState extends State<_NoteEditor> {
   @override
   void didUpdateWidget(_NoteEditor old) {
     super.didUpdateWidget(old);
-    // 备注在别处被改动（例如恢复旧版本）。
+    // The note changed elsewhere (an older revision was restored, say).
     if (widget.item.note != _base) {
       _base = widget.item.note;
       if (_controller.text != _base) _controller.text = _base;
@@ -425,7 +424,11 @@ class _NoteEditorState extends State<_NoteEditor> {
               minLines: 4,
               maxLines: 14,
               style: sans(13.5, color: p.ink, height: 1.6),
-              decoration: bareInput(context, hint: '写点什么…', size: 13.5),
+              decoration: bareInput(
+                context,
+                hint: 'Write something…',
+                size: 13.5,
+              ),
             ),
           ),
           const SizedBox(height: 6),
@@ -436,17 +439,19 @@ class _NoteEditorState extends State<_NoteEditor> {
                 Expanded(
                   child: Text(
                     _dirty
-                        ? '未保存 · Ctrl+S'
+                        ? 'Unsaved  ·  Ctrl+S'
                         : latest == null
-                        ? '每次保存都会保留为一个版本'
-                        : '第 ${latest.number} 版 · '
+                        ? 'Every save is kept as a version'
+                        : 'Version ${latest.number}  ·  '
                               '${stamp(latest.event.at, store.zone, store.today)}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                     style: sans(12, color: _dirty ? p.accent : p.inkFaint),
                   ),
                 ),
                 if (_dirty)
                   AppButton(
-                    label: '保存',
+                    label: 'Save',
                     tone: ButtonTone.primary,
                     onTap: _save,
                   ),

@@ -47,7 +47,7 @@ static void my_application_activate(GApplication* application) {
   fl_view_set_background_color(view, &background_color);
   gtk_widget_show(GTK_WIDGET(view));
   gtk_container_add(GTK_CONTAINER(window), GTK_WIDGET(view));
-  // 三栏布局需要的最小尺寸（不含标题栏）。
+  // Minimum size the three-column layout needs, excluding the title bar.
   gtk_widget_set_size_request(GTK_WIDGET(view), 960, 600);
 
   // Show the window when Flutter renders.

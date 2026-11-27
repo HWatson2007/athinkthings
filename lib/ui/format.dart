@@ -1,43 +1,90 @@
-/// 中文日期、时间和时区的显示格式。
+/// How dates, times and time zones are shown.
 library;
 
 import '../core/civil_date.dart';
 import '../core/timezone.dart';
 
-const weekdayShort = ['一', '二', '三', '四', '五', '六', '日'];
+/// Monday first.
+const weekdayShort = ['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'];
 
-String weekdayName(CivilDate date) => '星期${weekdayShort[date.weekday - 1]}';
+const _weekdays = [
+  'Monday',
+  'Tuesday',
+  'Wednesday',
+  'Thursday',
+  'Friday',
+  'Saturday',
+  'Sunday',
+];
+
+const _months = [
+  'January',
+  'February',
+  'March',
+  'April',
+  'May',
+  'June',
+  'July',
+  'August',
+  'September',
+  'October',
+  'November',
+  'December',
+];
+
+String weekdayName(CivilDate date) => _weekdays[date.weekday - 1];
+
+String monthName(CivilDate date) => _months[date.month - 1];
+
+/// `Nov 3`
+String _monthDay(CivilDate date) =>
+    '${monthName(date).substring(0, 3)} ${date.day}';
 
 String _two(int n) => n.toString().padLeft(2, '0');
 
 String clock(int minutes) => '${_two(minutes ~/ 60)}:${_two(minutes % 60)}';
 
+/// `1 folder`, `2 folders`.
+String plural(int count, String noun) => '$count $noun${count == 1 ? '' : 's'}';
+
 String? relativeDay(CivilDate date, CivilDate today) =>
     switch (date.differenceInDays(today)) {
-      0 => '今天',
-      1 => '明天',
-      -1 => '昨天',
+      0 => 'Today',
+      1 => 'Tomorrow',
+      -1 => 'Yesterday',
       _ => null,
     };
 
-/// `今天`、`11月3日`、`2025年11月3日`。
+/// `Today`, `Nov 3`, `Nov 3, 2025`.
 String shortDate(CivilDate date, CivilDate today) =>
     relativeDay(date, today) ??
     (date.year == today.year
-        ? '${date.month}月${date.day}日'
-        : '${date.year}年${date.month}月${date.day}日');
+        ? _monthDay(date)
+        : '${_monthDay(date)}, ${date.year}');
 
-/// 操作时间：`今天 14:03`；[seconds] 时精确到秒。
+/// `Friday, Nov 27`; the year is added when it is not the current one.
+String longDate(CivilDate date, CivilDate today) =>
+    '${weekdayName(date)}, ${_monthDay(date)}'
+    '${date.year == today.year ? '' : ', ${date.year}'}';
+
+/// Time of an operation: `Today 14:03`, `Nov 3, 09:00`. With [inline] the
+/// relative day is lowercase so it can follow other words; with [seconds] the
+/// seconds are included.
 String stamp(
   DateTime instant,
   Zone zone,
   CivilDate today, {
   bool seconds = false,
+  bool inline = false,
 }) {
   final wall = zone.toWall(instant);
-  final time = '${_two(wall.hour)}:${_two(wall.minute)}';
-  return '${shortDate(CivilDate.of(wall), today)} '
-      '$time${seconds ? ':${_two(wall.second)}' : ''}';
+  final date = CivilDate.of(wall);
+  final time =
+      '${_two(wall.hour)}:${_two(wall.minute)}'
+      '${seconds ? ':${_two(wall.second)}' : ''}';
+  final relative = relativeDay(date, today);
+  if (relative == null) return '${shortDate(date, today)}, $time';
+  return '${inline ? relative.toLowerCase() : relative} $time';
 }
 
 String offsetLabel(Duration offset) {
@@ -46,56 +93,63 @@ String offsetLabel(Duration offset) {
   return 'UTC$sign${_two(minutes ~/ 60)}:${_two(minutes % 60)}';
 }
 
-/// 不含任何省略的时间戳。
+/// A timestamp with nothing left out.
 String fullStamp(DateTime instant, Zone zone) {
   final wall = zone.toWall(instant);
   return '${CivilDate.of(wall)} ${_two(wall.hour)}:${_two(wall.minute)}:'
       '${_two(wall.second)}  ${offsetLabel(zone.offsetAt(instant))}';
 }
 
-/// 常用时区的中文名，也用于在时区列表里搜索。
-const zoneCities = {
-  'Asia/Shanghai': '北京 · 上海',
-  'Asia/Urumqi': '乌鲁木齐',
-  'Asia/Hong_Kong': '香港',
-  'Asia/Macau': '澳门',
-  'Asia/Taipei': '台北',
-  'Asia/Tokyo': '东京',
-  'Asia/Seoul': '首尔',
-  'Asia/Singapore': '新加坡',
-  'Asia/Kuala_Lumpur': '吉隆坡',
-  'Asia/Bangkok': '曼谷',
-  'Asia/Ho_Chi_Minh': '胡志明市',
-  'Asia/Jakarta': '雅加达',
-  'Asia/Kolkata': '新德里 · 孟买',
-  'Asia/Dubai': '迪拜',
-  'Europe/Moscow': '莫斯科',
-  'Europe/Istanbul': '伊斯坦布尔',
-  'Europe/London': '伦敦',
-  'Europe/Dublin': '都柏林',
-  'Europe/Paris': '巴黎',
-  'Europe/Berlin': '柏林',
-  'Europe/Amsterdam': '阿姆斯特丹',
-  'Europe/Madrid': '马德里',
-  'Europe/Rome': '罗马',
-  'Europe/Zurich': '苏黎世',
-  'Europe/Stockholm': '斯德哥尔摩',
-  'Africa/Cairo': '开罗',
-  'Africa/Johannesburg': '约翰内斯堡',
-  'America/New_York': '纽约',
-  'America/Chicago': '芝加哥',
-  'America/Denver': '丹佛',
-  'America/Los_Angeles': '洛杉矶 · 旧金山',
-  'America/Toronto': '多伦多',
-  'America/Vancouver': '温哥华',
-  'America/Mexico_City': '墨西哥城',
-  'America/Sao_Paulo': '圣保罗',
-  'Pacific/Honolulu': '檀香山',
-  'Pacific/Auckland': '奥克兰',
-  'Australia/Sydney': '悉尼',
-  'Australia/Melbourne': '墨尔本',
-  'UTC': '协调世界时',
+/// Widely used zones, listed first in the picker.
+const commonZones = [
+  'Asia/Shanghai',
+  'Asia/Hong_Kong',
+  'Asia/Taipei',
+  'Asia/Tokyo',
+  'Asia/Seoul',
+  'Asia/Singapore',
+  'Asia/Bangkok',
+  'Asia/Kolkata',
+  'Asia/Dubai',
+  'Europe/Moscow',
+  'Europe/Istanbul',
+  'Europe/London',
+  'Europe/Paris',
+  'Europe/Berlin',
+  'Africa/Cairo',
+  'Africa/Johannesburg',
+  'America/New_York',
+  'America/Chicago',
+  'America/Denver',
+  'America/Los_Angeles',
+  'America/Toronto',
+  'America/Sao_Paulo',
+  'Pacific/Honolulu',
+  'Pacific/Auckland',
+  'Australia/Sydney',
+  'UTC',
+];
+
+/// Cities that share a zone named after somewhere else.
+const _otherCities = {
+  'Asia/Shanghai': 'Beijing',
+  'Asia/Kolkata': 'Delhi, Mumbai',
+  'Asia/Ho_Chi_Minh': 'Saigon',
+  'America/Los_Angeles': 'San Francisco',
 };
 
-String zoneCity(String name) =>
-    zoneCities[name] ?? name.split('/').last.replaceAll('_', ' ');
+/// The city a zone is named after: `America/New_York` is `New York`.
+String zoneCity(String name) => name.split('/').last.replaceAll('_', ' ');
+
+/// [zoneCity] plus other well-known cities in the same zone.
+String zoneLabel(String name) {
+  final others = _otherCities[name];
+  return others == null ? zoneCity(name) : '${zoneCity(name)} · $others';
+}
+
+/// Whether a search [query] matches a zone, by identifier or city.
+bool zoneMatches(String name, String query) {
+  final wanted = query.trim().toLowerCase();
+  return name.toLowerCase().contains(wanted.replaceAll(' ', '_')) ||
+      zoneLabel(name).toLowerCase().contains(wanted);
+}

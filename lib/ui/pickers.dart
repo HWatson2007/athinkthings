@@ -1,4 +1,4 @@
-/// 小日历以及日期、文件夹、时区的选择对话框。
+/// Mini calendar and the date, folder and time zone dialogs.
 library;
 
 import 'package:material_ui/material_ui.dart';
@@ -20,7 +20,7 @@ class MiniCalendar extends StatelessWidget {
     this.marked = const {},
   });
 
-  /// 所显示月份的任意一天。
+  /// Any day of the month on display.
   final CivilDate month;
   final CivilDate today;
   final CivilDate? selected;
@@ -32,7 +32,7 @@ class MiniCalendar extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = context.palette;
     final first = CivilDate(month.year, month.month, 1);
-    // 以星期一为每周第一天。
+    // Weeks start on Monday.
     final start = first.addDays(1 - first.weekday);
 
     return Column(
@@ -43,19 +43,19 @@ class MiniCalendar extends StatelessWidget {
             const SizedBox(width: 6),
             Expanded(
               child: Text(
-                '${month.year}年 ${month.month}月',
+                '${monthName(month)} ${month.year}',
                 style: sans(13, color: p.ink, weight: FontWeight.w600),
               ),
             ),
             IconAction(
               icon: Icons.chevron_left_rounded,
-              tooltip: '上个月',
+              tooltip: 'Previous month',
               size: 24,
               onTap: () => onMonth(first.addMonths(-1)),
             ),
             IconAction(
               icon: Icons.chevron_right_rounded,
-              tooltip: '下个月',
+              tooltip: 'Next month',
               size: 24,
               onTap: () => onMonth(first.addMonths(1)),
             ),
@@ -145,7 +145,7 @@ class MiniCalendar extends StatelessWidget {
   }
 }
 
-/// 返回选中的日期；取消时返回 null。
+/// Returns the chosen date, or null if cancelled.
 Future<CivilDate?> pickDate(
   BuildContext context, {
   required CivilDate today,
@@ -172,12 +172,12 @@ Future<CivilDate?> pickDate(
             Row(
               children: [
                 AppButton(
-                  label: '今天',
+                  label: 'Today',
                   onTap: () => Navigator.pop(context, today),
                 ),
                 const SizedBox(width: 8),
                 AppButton(
-                  label: '明天',
+                  label: 'Tomorrow',
                   onTap: () => Navigator.pop(context, today.addDays(1)),
                 ),
               ],
@@ -189,7 +189,7 @@ Future<CivilDate?> pickDate(
   );
 }
 
-/// 选择目标文件夹。返回 null 表示取消；`folderId` 为 null 表示根目录。
+/// Chooses a target folder. null means cancelled; a null `folderId` means the root.
 Future<({String? folderId})?> pickFolder(
   BuildContext context,
   Store store, {
@@ -197,11 +197,11 @@ Future<({String? folderId})?> pickFolder(
 }) {
   final current = store.item(movingId)?.parentId;
   final options = <({String? id, String title, int depth})>[
-    (id: null, title: '根目录', depth: 0),
+    (id: null, title: 'Root', depth: 0),
   ];
   void walk(String? parent, int depth) {
     for (final item in store.children(parent)) {
-      // 不能移动到自身内部。
+      // An item cannot be moved into itself.
       if (!item.isFolder || item.id == movingId) continue;
       options.add((id: item.id, title: item.title, depth: depth));
       walk(item.id, depth + 1);
@@ -225,7 +225,7 @@ Future<({String? folderId})?> pickFolder(
               Padding(
                 padding: const EdgeInsets.fromLTRB(8, 4, 8, 10),
                 child: Text(
-                  '移动到',
+                  'Move to',
                   style: sans(15, color: p.ink, weight: FontWeight.w600),
                 ),
               ),
@@ -289,21 +289,15 @@ class _ZonePickerState extends State<_ZonePicker> {
   String _query = '';
 
   List<String> get _matches {
-    final query = _query.trim().toLowerCase().replaceAll(' ', '_');
     final names = widget.store.zones.names;
-    if (query.isEmpty) {
-      // 未搜索时常用城市排在前面。
+    if (_query.trim().isEmpty) {
+      // Without a query the common zones come first.
       return [
-        ...zoneCities.keys.where(names.contains),
-        ...names.where((n) => !zoneCities.containsKey(n)),
+        ...commonZones.where(names.contains),
+        ...names.where((n) => !commonZones.contains(n)),
       ];
     }
-    return [
-      for (final name in names)
-        if (name.toLowerCase().contains(query) ||
-            (zoneCities[name]?.contains(_query.trim()) ?? false))
-          name,
-    ];
+    return names.where((n) => zoneMatches(n, _query)).toList();
   }
 
   void _choose(String? name) {
@@ -337,7 +331,7 @@ class _ZonePickerState extends State<_ZonePicker> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    setting == null ? '跟随系统' : zoneCity(name),
+                    setting == null ? 'Follow system' : zoneLabel(name),
                     style: sans(13.5, color: p.ink, weight: FontWeight.w500),
                   ),
                   Text(name, style: sans(11.5, color: p.inkFaint)),
@@ -379,7 +373,10 @@ class _ZonePickerState extends State<_ZonePicker> {
                   child: TextField(
                     autofocus: true,
                     style: sans(14, color: p.ink),
-                    decoration: bareInput(context, hint: '搜索时区，如“东京”或 Tokyo'),
+                    decoration: bareInput(
+                      context,
+                      hint: 'Search time zones, e.g. Tokyo',
+                    ),
                     onChanged: (value) => setState(() => _query = value),
                     onSubmitted: (_) {
                       if (matches.isNotEmpty) _choose(matches.first);
@@ -398,7 +395,10 @@ class _ZonePickerState extends State<_ZonePicker> {
           Expanded(
             child: matches.isEmpty
                 ? Center(
-                    child: Text('没有匹配的时区', style: sans(13, color: p.inkFaint)),
+                    child: Text(
+                      'No matching time zone',
+                      style: sans(13, color: p.inkFaint),
+                    ),
                   )
                 : ListView.builder(
                     padding: const EdgeInsets.all(8),

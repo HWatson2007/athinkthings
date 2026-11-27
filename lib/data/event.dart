@@ -1,7 +1,7 @@
 import 'dart:convert';
 import 'dart:math';
 
-/// 事件类型。每一次用户操作对应日志中的一条事件。
+/// Event types. Every user operation is one event in the journal.
 abstract final class EventType {
   static const create = 'item.create';
   static const rename = 'item.rename';
@@ -15,7 +15,7 @@ abstract final class EventType {
   static const setting = 'settings.change';
 }
 
-/// 一条不可修改的操作记录。
+/// An immutable record of one operation.
 class LogEvent {
   LogEvent({
     required this.id,
@@ -28,10 +28,10 @@ class LogEvent {
 
   final String id;
 
-  /// 操作发生的时刻（UTC）。
+  /// When the operation happened (UTC).
   final DateTime at;
 
-  /// 记录这条事件时应用所用的时区。
+  /// The time zone the app was using when the event was recorded.
   final String zone;
 
   final String type;
@@ -55,7 +55,7 @@ class LogEvent {
     if (data.isNotEmpty) 'data': data,
   });
 
-  /// 无法识别的行返回 null。
+  /// Returns null for a line that cannot be understood.
   static LogEvent? tryDecode(String line) {
     final Object? json;
     try {

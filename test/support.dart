@@ -15,12 +15,12 @@ class MemorySink implements EventSink {
 
   @override
   void append(LogEvent event) {
-    if (failing) throw const FileSystemException('磁盘已满');
+    if (failing) throw const FileSystemException('disk full');
     events.add(event);
   }
 }
 
-/// 可手动拨动的时钟。
+/// A clock that can be moved by hand.
 class FakeClock {
   FakeClock(this.now);
 
@@ -31,7 +31,7 @@ class FakeClock {
   void advance(Duration by) => now = now.add(by);
 }
 
-/// 加载系统字体，使测试里的排版与真实运行接近；缺字体时静默跳过。
+/// Loads fonts so test layout is close to the real app; missing ones are skipped.
 Future<void> loadFonts() async {
   Future<void> load(String family, List<String> paths) async {
     final loader = FontLoader(family);
@@ -46,12 +46,7 @@ Future<void> loadFonts() async {
   }
 
   await loadUiFonts();
-  // 测试引擎没有系统字体回退，中文字体和图标字体需要另外加载。
-  const noto = '/usr/share/fonts/opentype/noto';
-  await load('Noto Sans CJK SC', [
-    '$noto/NotoSansCJK-Regular.ttc',
-    '$noto/NotoSansCJK-Bold.ttc',
-  ]);
+  // The test engine has no system fonts, so the icon font is loaded as well.
   final flutter = Platform.environment['FLUTTER_ROOT'];
   await load('MaterialIcons', [
     '$flutter/bin/cache/artifacts/material_fonts/MaterialIcons-Regular.otf',

@@ -9,7 +9,7 @@ import 'format.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
-/// 一个项目的全部操作记录，最新的在最上面。
+/// Every operation on an item, newest first.
 class HistoryList extends StatefulWidget {
   const HistoryList({super.key, required this.item});
 
@@ -20,7 +20,7 @@ class HistoryList extends StatefulWidget {
 }
 
 class _HistoryListState extends State<HistoryList> {
-  /// 展开了修改内容的事件。
+  /// Events whose changes are expanded.
   final _open = <String>{};
 
   @override
@@ -108,26 +108,43 @@ class _HistoryListState extends State<HistoryList> {
                   const SizedBox(height: 2),
                   Row(
                     children: [
-                      Tooltip(
-                        message:
-                            '${fullStamp(event.at, store.zone)}\n'
-                            '记录时所用时区：${event.zone}',
-                        child: Text(
-                          stamp(
-                            event.at,
-                            store.zone,
-                            store.today,
-                            seconds: true,
-                          ),
-                          style: mono(11.5, color: p.inkFaint),
+                      Expanded(
+                        child: Row(
+                          children: [
+                            Flexible(
+                              child: Tooltip(
+                                message:
+                                    '${fullStamp(event.at, store.zone)}\n'
+                                    'Recorded in time zone: ${event.zone}',
+                                child: Text(
+                                  stamp(
+                                    event.at,
+                                    store.zone,
+                                    store.today,
+                                    seconds: true,
+                                  ),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: mono(11.5, color: p.inkFaint),
+                                ),
+                              ),
+                            ),
+                            if (version != null) ...[
+                              const SizedBox(width: 8),
+                              Text(
+                                '+$added',
+                                style: mono(11.5, color: p.added),
+                              ),
+                              const SizedBox(width: 4),
+                              Text(
+                                '−$removed',
+                                style: mono(11.5, color: p.removed),
+                              ),
+                            ],
+                          ],
                         ),
                       ),
-                      if (version != null) ...[
-                        const SizedBox(width: 8),
-                        Text('+$added', style: mono(11.5, color: p.added)),
-                        const SizedBox(width: 4),
-                        Text('−$removed', style: mono(11.5, color: p.removed)),
-                        const Spacer(),
+                      if (version != null)
                         Hoverable(
                           onTap: () => setState(() {
                             if (!_open.remove(event.id)) _open.add(event.id);
@@ -135,12 +152,11 @@ class _HistoryListState extends State<HistoryList> {
                           builder: (context, hovered) => Padding(
                             padding: const EdgeInsets.symmetric(horizontal: 4),
                             child: Text(
-                              expanded ? '收起' : '查看修改',
+                              expanded ? 'Hide' : 'View diff',
                               style: sans(12, color: p.accent),
                             ),
                           ),
                         ),
-                      ],
                     ],
                   ),
                   if (expanded && diff != null) ...[
@@ -149,7 +165,7 @@ class _HistoryListState extends State<HistoryList> {
                     if (version!.text != widget.item.note) ...[
                       const SizedBox(height: 8),
                       AppButton(
-                        label: '恢复到第 ${version.number} 版',
+                        label: 'Restore version ${version.number}',
                         icon: Icons.restore_rounded,
                         onTap: () => _restore(version),
                       ),
@@ -164,10 +180,10 @@ class _HistoryListState extends State<HistoryList> {
     );
   }
 
-  /// 恢复旧版本会生成一个新版本，中间的版本仍然保留。
+  /// Restoring creates a new revision; the ones in between are kept.
   void _restore(NoteVersion version) {
     final scope = AppScope.of(context);
-    // 先把正在编辑的内容存成版本，避免被覆盖。
+    // Save what is being edited as a revision first so it is not overwritten.
     if (!scope.ui.drafts.flush()) return;
     scope.store.setNote(
       widget.item.id,
@@ -180,7 +196,7 @@ class _HistoryListState extends State<HistoryList> {
     final data = event.data;
     String when(Object? json) {
       final schedule = Schedule.fromJson(json);
-      if (schedule == null) return '未安排';
+      if (schedule == null) return 'not scheduled';
       final local = store.localize(schedule);
       final time = local.minutes == null ? '' : ' ${clock(local.minutes!)}';
       return '${shortDate(local.date, store.today)}$time';
@@ -190,30 +206,34 @@ class _HistoryListState extends State<HistoryList> {
 
     switch (event.type) {
       case EventType.create:
-        final what = data['kind'] == ItemKind.folder.name ? '文件夹' : '任务';
+        final what = data['kind'] == ItemKind.folder.name ? 'folder' : 'task';
         final schedule = data['schedule'];
-        return schedule == null ? '创建$what' : '创建$what，安排在 ${when(schedule)}';
+        return schedule == null
+            ? 'Created $what'
+            : 'Created $what  ·  scheduled: ${when(schedule)}';
       case EventType.rename:
-        return '重命名：“${data['from']}” → “${data['title']}”';
+        return 'Renamed: “${data['from']}” → “${data['title']}”';
       case EventType.move:
-        return '移动：${folder(data['from'])} → ${folder(data['parent'])}';
+        return 'Moved: ${folder(data['from'])} → ${folder(data['parent'])}';
       case EventType.schedule:
-        if (data['schedule'] == null) return '取消安排（原为 ${when(data['from'])}）';
-        if (data['from'] == null) return '安排在 ${when(data['schedule'])}';
-        return '改期：${when(data['from'])} → ${when(data['schedule'])}';
+        if (data['schedule'] == null) {
+          return 'Unscheduled (was ${when(data['from'])})';
+        }
+        if (data['from'] == null) return 'Scheduled: ${when(data['schedule'])}';
+        return 'Rescheduled: ${when(data['from'])} → ${when(data['schedule'])}';
       case EventType.complete:
-        return '勾选完成';
+        return 'Marked as done';
       case EventType.reopen:
-        return '取消完成';
+        return 'Marked as not done';
       case EventType.note:
         final restored = data['restoredFrom'];
         return restored == null
-            ? '更新备注 · 第 ${version?.number} 版'
-            : '备注恢复为第 $restored 版内容 · 第 ${version?.number} 版';
+            ? 'Updated note  ·  version ${version?.number}'
+            : 'Restored note to version $restored  ·  saved as version ${version?.number}';
       case EventType.delete:
-        return '删除';
+        return 'Deleted';
       case EventType.restore:
-        return '恢复';
+        return 'Restored';
       default:
         return event.type;
     }
@@ -225,7 +245,7 @@ class _DiffBox extends StatelessWidget {
 
   final List<DiffLine> lines;
 
-  /// 太长的差异只显示前面一部分，避免界面卡顿。
+  /// Very long diffs are cut off to keep the UI responsive.
   static const _limit = 200;
 
   @override
@@ -270,7 +290,7 @@ class _DiffBox extends StatelessWidget {
             Padding(
               padding: const EdgeInsets.all(8),
               child: Text(
-                '另有 ${lines.length - _limit} 行未显示',
+                'More lines not shown: ${lines.length - _limit}',
                 style: sans(11.5, color: p.inkFaint),
               ),
             ),

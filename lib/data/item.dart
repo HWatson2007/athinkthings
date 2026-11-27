@@ -2,7 +2,7 @@ import '../core/civil_date.dart';
 
 enum ItemKind { folder, task }
 
-/// 一项任务被安排的时间。
+/// When a task is scheduled.
 sealed class Schedule {
   const Schedule();
 
@@ -20,7 +20,7 @@ sealed class Schedule {
   }
 }
 
-/// 全天安排：只是一个日期，换时区不会移动。
+/// An all-day entry is only a date; changing time zone does not move it.
 class AllDay extends Schedule {
   const AllDay(this.date);
 
@@ -36,13 +36,13 @@ class AllDay extends Schedule {
   int get hashCode => date.hashCode;
 }
 
-/// 定时安排：一个确定的时刻，换时区后按新时区显示。
+/// A timed entry is a fixed instant, shown in whatever zone is current.
 class Timed extends Schedule {
   const Timed(this.instant, this.zone);
 
   final DateTime instant;
 
-  /// 设定这个时间时所用的时区。
+  /// The zone in use when the time was set.
   final String zone;
 
   @override
@@ -59,7 +59,7 @@ class Timed extends Schedule {
   int get hashCode => Object.hash(instant, zone);
 }
 
-/// 文件夹或任务的当前状态，由事件日志推导得出。
+/// Current state of a folder or task, derived from the journal.
 class Item {
   Item({
     required this.id,
@@ -75,7 +75,7 @@ class Item {
   final ItemKind kind;
   final DateTime createdAt;
 
-  /// 创建的先后次序。
+  /// Creation sequence.
   final int order;
 
   String title;

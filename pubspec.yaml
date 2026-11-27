@@ -1,7 +1,7 @@
 name: athinkthings
-description: "aThinkThings：日程与目录两种视图的本地日程管理应用（Linux）。"
+description: "aThinkThings: a local schedule manager for Linux with a day view and a folder-like directory."
 publish_to: "none"
-version: 0.1.0
+version: 0.2.0
 
 environment:
   sdk: ^3.14.0
