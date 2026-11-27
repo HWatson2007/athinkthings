@@ -4,12 +4,13 @@ import 'package:material_ui/material_ui.dart';
 import '../data/item.dart';
 import 'app_state.dart';
 import 'format.dart';
+import 'glass.dart';
 import 'item_actions.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
-const _indent = 22.0;
-const _rowHeight = 38.0;
+const _indent = 28.0;
+const _rowHeight = 50.0;
 
 /// The folder-like hierarchy.
 class DirectoryView extends StatelessWidget {
@@ -51,12 +52,12 @@ class DirectoryView extends StatelessWidget {
     return Align(
       alignment: Alignment.topCenter,
       child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 780),
+        constraints: const BoxConstraints(maxWidth: 820),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Padding(
-              padding: const EdgeInsets.fromLTRB(32, 36, 32, 14),
+              padding: const EdgeInsets.fromLTRB(28, 34, 28, 18),
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.end,
                 children: [
@@ -67,17 +68,17 @@ class DirectoryView extends StatelessWidget {
                         Text(
                           'Directory',
                           style: sans(
-                            28,
+                            FontSize.page,
                             color: p.ink,
                             weight: FontWeight.w700,
                           ),
                         ),
-                        const SizedBox(height: 4),
+                        const SizedBox(height: 2),
                         Text(
                           '${plural(folders, 'folder')}  ·  ${plural(open, 'open task')}',
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: sans(13, color: p.inkSoft),
+                          style: sans(FontSize.label, color: p.inkSoft),
                         ),
                       ],
                     ),
@@ -85,13 +86,15 @@ class DirectoryView extends StatelessWidget {
                   AppButton(
                     label: 'Folder',
                     icon: Icons.create_new_folder_outlined,
+                    height: 48,
                     onTap: () => ui.startAdding(ItemKind.folder),
                   ),
-                  const SizedBox(width: 8),
+                  const SizedBox(width: 10),
                   AppButton(
                     label: 'Task',
                     icon: Icons.add_rounded,
                     tone: ButtonTone.primary,
+                    height: 48,
                     onTap: () => ui.startAdding(ItemKind.task),
                   ),
                 ],
@@ -101,16 +104,8 @@ class DirectoryView extends StatelessWidget {
               // Dropping on empty space moves to the root.
               child: _DropZone(
                 folderId: null,
-                builder: (context, active) => Container(
-                  margin: const EdgeInsets.fromLTRB(20, 0, 20, 16),
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(
-                      color: active
-                          ? p.accent.withValues(alpha: 0.5)
-                          : Colors.transparent,
-                    ),
-                  ),
+                builder: (context, active) => Padding(
+                  padding: const EdgeInsets.fromLTRB(28, 0, 28, 24),
                   child: rows.isEmpty
                       ? const EmptyState(
                           icon: Icons.folder_open_rounded,
@@ -118,12 +113,14 @@ class DirectoryView extends StatelessWidget {
                           hint:
                               'Create a folder to organise, or just add a task',
                         )
-                      : ListView(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 4,
-                            vertical: 4,
+                      : Align(
+                          alignment: Alignment.topCenter,
+                          child: Glass(
+                            shape: squircle(40),
+                            color: active ? p.accentSoft : p.sheet,
+                            padding: const EdgeInsets.all(10),
+                            child: ListView(shrinkWrap: true, children: rows),
                           ),
-                          children: rows,
                         ),
                 ),
               ),
@@ -167,42 +164,19 @@ class _TreeRow extends StatelessWidget {
 
   Future<void> _menu(BuildContext context, Offset at) async {
     final ui = AppScope.of(context).ui;
-    final size = MediaQuery.sizeOf(context);
-    PopupMenuItem<String> entry(String value, IconData icon, String label) {
-      final p = context.palette;
-      final color = value == 'delete' ? p.danger : p.ink;
-      return PopupMenuItem(
-        value: value,
-        height: 34,
-        child: Row(
-          children: [
-            Icon(icon, size: 16, color: color),
-            const SizedBox(width: 10),
-            Text(label, style: sans(13.5, color: color)),
-          ],
-        ),
-      );
-    }
+    MenuEntry entry(String value, IconData icon, String label) =>
+        (value: value, icon: icon, label: label, danger: value == 'delete');
 
-    final choice = await showMenu<String>(
-      context: context,
-      position: RelativeRect.fromLTRB(
-        at.dx,
-        at.dy,
-        size.width - at.dx,
-        size.height - at.dy,
-      ),
-      items: [
-        if (item.isFolder) ...[
-          entry('task', Icons.add_task_rounded, 'New task here'),
-          entry('folder', Icons.create_new_folder_outlined, 'New folder here'),
-          entry('info', Icons.info_outline_rounded, 'Notes and history'),
-        ],
-        entry('rename', Icons.edit_outlined, 'Rename'),
-        entry('move', Icons.drive_file_move_outline, 'Move to…'),
-        entry('delete', Icons.delete_outline_rounded, 'Delete'),
+    final choice = await showGlassMenu(context, at, [
+      if (item.isFolder) ...[
+        entry('task', Icons.add_task_rounded, 'New task here'),
+        entry('folder', Icons.create_new_folder_outlined, 'New folder here'),
+        entry('info', Icons.info_outline_rounded, 'Notes and history'),
       ],
-    );
+      entry('rename', Icons.edit_outlined, 'Rename'),
+      entry('move', Icons.drive_file_move_outline, 'Move to…'),
+      entry('delete', Icons.delete_outline_rounded, 'Delete'),
+    ]);
     if (!context.mounted) return;
     switch (choice) {
       case 'task':
@@ -230,56 +204,53 @@ class _TreeRow extends StatelessWidget {
     final renaming = ui.renamingId == item.id;
     final expanded = !ui.collapsed.contains(item.id);
 
-    Widget row(bool hovered, bool dropping) => Container(
+    Widget row(bool hovered, bool dropping) => Glass(
+      color: dropping || selected
+          ? p.accentSoft
+          : hovered
+          ? p.glassHover
+          : p.glassHover.withValues(alpha: 0),
       height: _rowHeight,
-      padding: EdgeInsets.only(left: 8 + depth * _indent, right: 8),
-      decoration: BoxDecoration(
-        color: dropping || selected
-            ? p.accentSoft
-            : hovered
-            ? p.hover
-            : null,
-        borderRadius: BorderRadius.circular(8),
-      ),
+      padding: EdgeInsets.only(left: 10 + depth * _indent, right: 12),
       child: Row(
         children: [
           SizedBox(
-            width: 22,
+            width: 26,
             child: item.isFolder
                 ? AnimatedRotation(
                     turns: expanded ? 0.25 : 0,
                     duration: const Duration(milliseconds: 140),
                     child: Icon(
                       Icons.chevron_right_rounded,
-                      size: 18,
+                      size: 22,
                       color: p.inkFaint,
                     ),
                   )
                 : null,
           ),
           SizedBox(
-            width: 26,
+            width: 32,
             child: item.isFolder
                 ? Icon(
                     expanded ? Icons.folder_open_rounded : Icons.folder_rounded,
-                    size: 18,
+                    size: 23,
                     color: p.accent.withValues(alpha: 0.85),
                   )
                 : Center(
                     child: CheckDot(
-                      size: 16,
+                      size: 24,
                       done: item.isDone,
                       onTap: () => store.setDone(item.id, !item.isDone),
                     ),
                   ),
           ),
-          const SizedBox(width: 8),
+          const SizedBox(width: 10),
           Expanded(
             child: renaming
                 ? CommitField(
                     value: item.title,
                     autofocus: true,
-                    style: sans(14, color: p.ink),
+                    style: sans(FontSize.body, color: p.ink),
                     onCommit: (text) =>
                         text.trim().isEmpty || store.rename(item.id, text),
                     onDone: ui.stopRenaming,
@@ -290,7 +261,7 @@ class _TreeRow extends StatelessWidget {
                     overflow: TextOverflow.ellipsis,
                     style:
                         sans(
-                          14,
+                          FontSize.body,
                           color: item.isDone ? p.inkFaint : p.ink,
                           weight: item.isFolder
                               ? FontWeight.w600
@@ -308,14 +279,12 @@ class _TreeRow extends StatelessWidget {
               IconAction(
                 icon: Icons.add_rounded,
                 tooltip: 'New task here',
-                size: 26,
                 onTap: () => ui.startAdding(ItemKind.task, item.id),
               ),
             Builder(
               builder: (button) => IconAction(
                 icon: Icons.more_horiz_rounded,
                 tooltip: 'More actions',
-                size: 26,
                 onTap: () {
                   final box = button.findRenderObject()! as RenderBox;
                   _menu(context, box.localToGlobal(Offset(0, box.size.height)));
@@ -349,12 +318,13 @@ class _TreeRow extends StatelessWidget {
       data: item.id,
       dragAnchorStrategy: pointerDragAnchorStrategy,
       feedback: Material(
-        color: p.raised,
-        elevation: 6,
-        borderRadius: BorderRadius.circular(8),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-          child: Text(item.title, style: sans(13, color: p.ink)),
+        type: MaterialType.transparency,
+        child: Glass(
+          color: p.float,
+          shadow: p.shadow,
+          blur: true,
+          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 11),
+          child: Text(item.title, style: sans(FontSize.label, color: p.ink)),
         ),
       ),
       childWhenDragging: Opacity(opacity: 0.4, child: tile),
@@ -382,25 +352,34 @@ class _Trailing extends StatelessWidget {
             (sum, i) => sum + (i.isFolder ? openIn(i.id) : (i.isDone ? 0 : 1)),
           );
       final open = openIn(item.id);
-      return Text(open == 0 ? '' : '$open', style: mono(12, color: p.inkFaint));
+      return Padding(
+        padding: const EdgeInsets.only(right: 8),
+        child: Text(
+          open == 0 ? '' : '$open',
+          style: mono(14, color: p.inkFaint),
+        ),
+      );
     }
 
     final schedule = item.schedule;
     final local = schedule == null ? null : store.localize(schedule);
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        if (item.note.isNotEmpty) ...[
-          Icon(Icons.notes_rounded, size: 14, color: p.inkFaint),
-          const SizedBox(width: 8),
+    return Padding(
+      padding: const EdgeInsets.only(right: 8),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (item.note.isNotEmpty) ...[
+            Icon(Icons.notes_rounded, size: 18, color: p.inkFaint),
+            const SizedBox(width: 10),
+          ],
+          if (local != null)
+            Text(
+              '${shortDate(local.date, store.today)}'
+              '${local.minutes == null ? '' : ' ${clock(local.minutes!)}'}',
+              style: sans(FontSize.caption, color: p.inkSoft),
+            ),
         ],
-        if (local != null)
-          Text(
-            '${shortDate(local.date, store.today)}'
-            '${local.minutes == null ? '' : ' ${clock(local.minutes!)}'}',
-            style: sans(12, color: p.inkSoft),
-          ),
-      ],
+      ),
     );
   }
 }
@@ -478,24 +457,22 @@ class _NewItemRowState extends State<_NewItemRow> {
   Widget build(BuildContext context) {
     final p = context.palette;
     final folder = widget.kind == ItemKind.folder;
-    return Container(
+    return Glass(
+      color: p.glassHover,
+      shadow: p.accent.withValues(alpha: 0.3),
       height: _rowHeight,
-      padding: EdgeInsets.only(left: 30 + widget.depth * _indent, right: 8),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: p.accent),
-      ),
+      padding: EdgeInsets.only(left: 36 + widget.depth * _indent, right: 12),
       child: Row(
         children: [
           SizedBox(
-            width: 26,
+            width: 32,
             child: Icon(
-              folder ? Icons.folder_rounded : Icons.circle_outlined,
-              size: folder ? 18 : 17,
+              folder ? Icons.folder_rounded : Icons.add_circle_rounded,
+              size: 23,
               color: folder ? p.accent : p.inkFaint,
             ),
           ),
-          const SizedBox(width: 8),
+          const SizedBox(width: 10),
           Expanded(
             child: CallbackShortcuts(
               bindings: {
@@ -505,7 +482,7 @@ class _NewItemRowState extends State<_NewItemRow> {
                 key: const ValueKey('new-item'),
                 controller: _controller,
                 focusNode: _focus,
-                style: sans(14, color: p.ink),
+                style: sans(FontSize.body, color: p.ink),
                 decoration: bareInput(
                   context,
                   hint: folder ? 'Folder name' : 'Task name',

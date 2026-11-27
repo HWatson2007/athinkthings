@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import '../core/civil_date.dart';
 import '../data/store.dart';
 import 'format.dart';
+import 'glass.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
@@ -40,23 +41,27 @@ class MiniCalendar extends StatelessWidget {
       children: [
         Row(
           children: [
-            const SizedBox(width: 6),
+            const SizedBox(width: 10),
             Expanded(
               child: Text(
                 '${monthName(month)} ${month.year}',
-                style: sans(13, color: p.ink, weight: FontWeight.w600),
+                style: sans(
+                  FontSize.body,
+                  color: p.ink,
+                  weight: FontWeight.w600,
+                ),
               ),
             ),
             IconAction(
               icon: Icons.chevron_left_rounded,
               tooltip: 'Previous month',
-              size: 24,
+              size: 32,
               onTap: () => onMonth(first.addMonths(-1)),
             ),
             IconAction(
               icon: Icons.chevron_right_rounded,
               tooltip: 'Next month',
-              size: 24,
+              size: 32,
               onTap: () => onMonth(first.addMonths(1)),
             ),
           ],
@@ -67,7 +72,7 @@ class MiniCalendar extends StatelessWidget {
             for (final name in weekdayShort)
               Expanded(
                 child: Center(
-                  child: Text(name, style: sans(11, color: p.inkFaint)),
+                  child: Text(name, style: sans(13, color: p.inkFaint)),
                 ),
               ),
           ],
@@ -90,7 +95,7 @@ class MiniCalendar extends StatelessWidget {
     final isSelected = date == selected;
     final isToday = date == today;
     final color = isSelected
-        ? p.onAccent
+        ? p.onActive
         : isToday
         ? p.accent
         : inMonth
@@ -99,15 +104,16 @@ class MiniCalendar extends StatelessWidget {
 
     return Hoverable(
       onTap: () => onSelect(date),
+      focusShape: const CircleBorder(),
       builder: (context, hovered) => SizedBox(
-        height: 28,
+        height: 34,
         child: Center(
           child: Container(
-            width: 26,
-            height: 26,
+            width: 33,
+            height: 33,
             decoration: BoxDecoration(
               color: isSelected
-                  ? p.accent
+                  ? p.active
                   : hovered
                   ? p.hover
                   : null,
@@ -119,20 +125,20 @@ class MiniCalendar extends StatelessWidget {
                 Text(
                   '${date.day}',
                   style: sans(
-                    11.5,
+                    14,
                     color: color,
                     weight: isToday ? FontWeight.w700 : FontWeight.w400,
                   ),
                 ),
                 if (marked.contains(date))
                   Positioned(
-                    bottom: 2,
+                    bottom: 3,
                     child: Container(
-                      width: 3.5,
-                      height: 3.5,
+                      width: 4,
+                      height: 4,
                       decoration: BoxDecoration(
                         shape: BoxShape.circle,
-                        color: isSelected ? p.onAccent : p.accent,
+                        color: isSelected ? p.onActive : p.accent,
                       ),
                     ),
                   ),
@@ -152,12 +158,12 @@ Future<CivilDate?> pickDate(
   CivilDate? selected,
 }) {
   var month = selected ?? today;
-  return showAppDialog<CivilDate>(
+  return showGlassDialog<CivilDate>(
     context,
-    width: 280,
+    width: 330,
     child: StatefulBuilder(
       builder: (context, setState) => Padding(
-        padding: const EdgeInsets.all(14),
+        padding: const EdgeInsets.all(20),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -168,14 +174,15 @@ Future<CivilDate?> pickDate(
               onSelect: (date) => Navigator.pop(context, date),
               onMonth: (next) => setState(() => month = next),
             ),
-            const SizedBox(height: 10),
+            const SizedBox(height: 14),
             Row(
+              mainAxisAlignment: MainAxisAlignment.center,
               children: [
                 AppButton(
                   label: 'Today',
                   onTap: () => Navigator.pop(context, today),
                 ),
-                const SizedBox(width: 8),
+                const SizedBox(width: 10),
                 AppButton(
                   label: 'Tomorrow',
                   onTap: () => Navigator.pop(context, today.addDays(1)),
@@ -210,37 +217,40 @@ Future<({String? folderId})?> pickFolder(
 
   walk(null, 1);
 
-  return showAppDialog<({String? folderId})>(
+  return showGlassDialog<({String? folderId})>(
     context,
-    width: 340,
+    width: 400,
     child: Builder(
       builder: (context) {
         final p = context.palette;
         return ConstrainedBox(
-          constraints: const BoxConstraints(maxHeight: 420),
+          constraints: const BoxConstraints(maxHeight: 480),
           child: ListView(
             shrinkWrap: true,
-            padding: const EdgeInsets.all(10),
+            padding: const EdgeInsets.all(14),
             children: [
               Padding(
-                padding: const EdgeInsets.fromLTRB(8, 4, 8, 10),
+                padding: const EdgeInsets.fromLTRB(14, 8, 14, 14),
                 child: Text(
                   'Move to',
-                  style: sans(15, color: p.ink, weight: FontWeight.w600),
+                  style: sans(
+                    FontSize.title,
+                    color: p.ink,
+                    weight: FontWeight.w600,
+                  ),
                 ),
               ),
               for (final option in options)
                 Hoverable(
                   onTap: () => Navigator.pop(context, (folderId: option.id)),
-                  builder: (context, hovered) => Container(
-                    height: 34,
+                  builder: (context, hovered) => Glass(
+                    color: hovered
+                        ? p.glassHover
+                        : p.glassHover.withValues(alpha: 0),
+                    height: 48,
                     padding: EdgeInsets.only(
-                      left: 8.0 + option.depth * 18,
-                      right: 8,
-                    ),
-                    decoration: BoxDecoration(
-                      color: hovered ? p.hover : null,
-                      borderRadius: BorderRadius.circular(8),
+                      left: 16.0 + option.depth * 22,
+                      right: 16,
                     ),
                     child: Row(
                       children: [
@@ -248,19 +258,19 @@ Future<({String? folderId})?> pickFolder(
                           option.id == null
                               ? Icons.home_outlined
                               : Icons.folder_outlined,
-                          size: 16,
+                          size: 20,
                           color: p.inkSoft,
                         ),
-                        const SizedBox(width: 8),
+                        const SizedBox(width: 12),
                         Expanded(
                           child: Text(
                             option.title,
                             overflow: TextOverflow.ellipsis,
-                            style: sans(13.5, color: p.ink),
+                            style: sans(FontSize.body, color: p.ink),
                           ),
                         ),
                         if (option.id == current)
-                          Icon(Icons.check_rounded, size: 15, color: p.accent),
+                          Icon(Icons.check_rounded, size: 19, color: p.accent),
                       ],
                     ),
                   ),
@@ -274,7 +284,11 @@ Future<({String? folderId})?> pickFolder(
 }
 
 Future<void> pickZone(BuildContext context, Store store) =>
-    showAppDialog<void>(context, width: 460, child: _ZonePicker(store: store));
+    showGlassDialog<void>(
+      context,
+      width: 520,
+      child: _ZonePicker(store: store),
+    );
 
 class _ZonePicker extends StatefulWidget {
   const _ZonePicker({required this.store});
@@ -310,46 +324,52 @@ class _ZonePickerState extends State<_ZonePicker> {
     final selected = widget.store.zoneSetting == setting;
     final now = widget.store.now;
     final wall = zone?.toWall(now);
-    return Hoverable(
-      onTap: () => _choose(setting),
-      builder: (context, hovered) => Container(
-        height: 46,
-        padding: const EdgeInsets.symmetric(horizontal: 12),
-        decoration: BoxDecoration(
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 2),
+      child: Hoverable(
+        onTap: () => _choose(setting),
+        builder: (context, hovered) => Glass(
           color: selected
               ? p.accentSoft
               : hovered
-              ? p.hover
-              : null,
-          borderRadius: BorderRadius.circular(8),
-        ),
-        child: Row(
-          children: [
-            Expanded(
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    setting == null ? 'Follow system' : zoneLabel(name),
-                    style: sans(13.5, color: p.ink, weight: FontWeight.w500),
-                  ),
-                  Text(name, style: sans(11.5, color: p.inkFaint)),
-                ],
+              ? p.glassHover
+              : p.glassHover.withValues(alpha: 0),
+          height: 60,
+          padding: const EdgeInsets.symmetric(horizontal: 22),
+          child: Row(
+            children: [
+              Expanded(
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      setting == null ? 'Follow system' : zoneLabel(name),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: sans(
+                        FontSize.body,
+                        color: p.ink,
+                        weight: FontWeight.w500,
+                      ),
+                    ),
+                    Text(name, style: sans(13, color: p.inkFaint)),
+                  ],
+                ),
               ),
-            ),
-            if (zone != null && wall != null) ...[
-              Text(
-                clock(wall.hour * 60 + wall.minute),
-                style: mono(14, color: p.ink),
-              ),
-              const SizedBox(width: 12),
-              Text(
-                offsetLabel(zone.offsetAt(now)),
-                style: mono(11.5, color: p.inkSoft),
-              ),
+              if (zone != null && wall != null) ...[
+                Text(
+                  clock(wall.hour * 60 + wall.minute),
+                  style: mono(FontSize.body, color: p.ink),
+                ),
+                const SizedBox(width: 14),
+                Text(
+                  offsetLabel(zone.offsetAt(now)),
+                  style: mono(13.5, color: p.inkSoft),
+                ),
+              ],
             ],
-          ],
+          ),
         ),
       ),
     );
@@ -360,36 +380,40 @@ class _ZonePickerState extends State<_ZonePicker> {
     final p = context.palette;
     final matches = _matches;
     return SizedBox(
-      height: 480,
+      height: 560,
       child: Column(
         children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(18, 16, 18, 12),
-            child: Row(
-              children: [
-                Icon(Icons.search_rounded, size: 18, color: p.inkFaint),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: TextField(
-                    autofocus: true,
-                    style: sans(14, color: p.ink),
-                    decoration: bareInput(
-                      context,
-                      hint: 'Search time zones, e.g. Tokyo',
+            padding: const EdgeInsets.fromLTRB(14, 14, 14, 8),
+            child: Glass(
+              color: p.glassHover,
+              height: 56,
+              padding: const EdgeInsets.symmetric(horizontal: 22),
+              child: Row(
+                children: [
+                  Icon(Icons.search_rounded, size: 22, color: p.inkFaint),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: TextField(
+                      autofocus: true,
+                      style: sans(FontSize.body, color: p.ink),
+                      decoration: bareInput(
+                        context,
+                        hint: 'Search time zones, e.g. Tokyo',
+                      ),
+                      onChanged: (value) => setState(() => _query = value),
+                      onSubmitted: (_) {
+                        if (matches.isNotEmpty) _choose(matches.first);
+                      },
                     ),
-                    onChanged: (value) => setState(() => _query = value),
-                    onSubmitted: (_) {
-                      if (matches.isNotEmpty) _choose(matches.first);
-                    },
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
-          Divider(height: 1, color: p.line),
           if (_query.trim().isEmpty)
             Padding(
-              padding: const EdgeInsets.fromLTRB(8, 8, 8, 0),
+              padding: const EdgeInsets.symmetric(horizontal: 14),
               child: _row(null, widget.store.systemZoneName),
             ),
           Expanded(
@@ -397,12 +421,12 @@ class _ZonePickerState extends State<_ZonePicker> {
                 ? Center(
                     child: Text(
                       'No matching time zone',
-                      style: sans(13, color: p.inkFaint),
+                      style: sans(FontSize.label, color: p.inkFaint),
                     ),
                   )
                 : ListView.builder(
-                    padding: const EdgeInsets.all(8),
-                    itemExtent: 46,
+                    padding: const EdgeInsets.fromLTRB(14, 6, 14, 14),
+                    itemExtent: 64,
                     itemCount: matches.length,
                     itemBuilder: (context, i) => _row(matches[i], matches[i]),
                   ),

@@ -1,4 +1,4 @@
-/// Design tokens: colours, fonts and theme. UI code takes all colours from here.
+/// Design tokens: colours, type sizes and theme. UI code takes all colours from here.
 library;
 
 import 'package:material_ui/material_ui.dart';
@@ -6,16 +6,25 @@ import 'package:material_ui/material_ui.dart';
 class Palette {
   const Palette({
     required this.canvas,
-    required this.rail,
-    required this.raised,
+    required this.aurora,
+    required this.sheet,
+    required this.glass,
+    required this.glassHover,
+    required this.float,
+    required this.well,
+    required this.hover,
+    required this.toggle,
+    required this.solid,
+    required this.onSolid,
+    required this.active,
+    required this.onActive,
     required this.ink,
     required this.inkSoft,
     required this.inkFaint,
-    required this.line,
-    required this.hover,
     required this.accent,
     required this.accentSoft,
     required this.onAccent,
+    required this.shadow,
     required this.danger,
     required this.added,
     required this.addedSoft,
@@ -23,17 +32,41 @@ class Palette {
     required this.removedSoft,
   });
 
+  /// Base of the backdrop, and the four soft colour fields painted over it.
   final Color canvas;
-  final Color rail;
-  final Color raised;
+  final List<Color> aurora;
+
+  /// Translucent fills: large panels, controls and rows, the same under the
+  /// pointer, and surfaces that blur whatever is behind them.
+  final Color sheet;
+  final Color glass;
+  final Color glassHover;
+  final Color float;
+
+  /// A recessed area inside a surface.
+  final Color well;
+
+  /// Tint under the pointer where there is no surface.
+  final Color hover;
+
+  /// An unchecked round toggle.
+  final Color toggle;
+
+  /// The selected navigation entry.
+  final Color solid;
+  final Color onSolid;
+
+  /// A checked toggle or chosen day.
+  final Color active;
+  final Color onActive;
+
   final Color ink;
   final Color inkSoft;
   final Color inkFaint;
-  final Color line;
-  final Color hover;
   final Color accent;
   final Color accentSoft;
   final Color onAccent;
+  final Color shadow;
   final Color danger;
   final Color added;
   final Color addedSoft;
@@ -41,41 +74,69 @@ class Palette {
   final Color removedSoft;
 
   static const light = Palette(
-    canvas: Color(0xFFFFFFFF),
-    rail: Color(0xFFF5F6F8),
-    raised: Color(0xFFFFFFFF),
-    ink: Color(0xFF16181D),
-    inkSoft: Color(0xFF5B6170),
-    inkFaint: Color(0xFF8D93A1),
-    line: Color(0xFFE7E9EE),
-    hover: Color(0x0B16181D),
-    accent: Color(0xFF3451D1),
-    accentSoft: Color(0xFFEBEFFD),
+    canvas: Color(0xFFECEEF4),
+    aurora: [
+      Color(0xFFF7D8C0),
+      Color(0xFFB7C9F5),
+      Color(0xFFC3E8DE),
+      Color(0xFFE4CFEF),
+    ],
+    sheet: Color(0x73FFFFFF),
+    glass: Color(0x99FFFFFF),
+    glassHover: Color(0xDBFFFFFF),
+    float: Color(0x9EFFFFFF),
+    well: Color(0x0D1B2033),
+    hover: Color(0x101B2033),
+    toggle: Color(0x1A1B2033),
+    solid: Color(0xFFFFFFFF),
+    onSolid: Color(0xFF15171C),
+    active: Color(0xFF3558DF),
+    onActive: Color(0xFFFFFFFF),
+    ink: Color(0xFF15171C),
+    inkSoft: Color(0xFF454B5A),
+    inkFaint: Color(0xFF6B7182),
+    accent: Color(0xFF3558DF),
+    accentSoft: Color(0x2B3558DF),
     onAccent: Color(0xFFFFFFFF),
-    danger: Color(0xFFC03E2B),
-    added: Color(0xFF1D7443),
-    addedSoft: Color(0xFFE6F5EC),
-    removed: Color(0xFFB03A28),
-    removedSoft: Color(0xFFFCEBE8),
+    shadow: Color(0x2226305A),
+    danger: Color(0xFFBC3A27),
+    added: Color(0xFF166338),
+    addedSoft: Color(0x2617A35A),
+    removed: Color(0xFFA53323),
+    removedSoft: Color(0x24D0442E),
   );
 
   static const dark = Palette(
-    canvas: Color(0xFF141519),
-    rail: Color(0xFF0F1013),
-    raised: Color(0xFF1D1F25),
-    ink: Color(0xFFE9EAEE),
-    inkSoft: Color(0xFFA3A9B7),
-    inkFaint: Color(0xFF70768A),
-    line: Color(0xFF262830),
-    hover: Color(0x12FFFFFF),
-    accent: Color(0xFF8AA0FF),
-    accentSoft: Color(0xFF212844),
+    canvas: Color(0xFF121318),
+    aurora: [
+      Color(0xFF4B3527),
+      Color(0xFF203365),
+      Color(0xFF123E38),
+      Color(0xFF37254D),
+    ],
+    sheet: Color(0x0FFFFFFF),
+    glass: Color(0x18FFFFFF),
+    glassHover: Color(0x2AFFFFFF),
+    float: Color(0x9E2A2C36),
+    well: Color(0x12FFFFFF),
+    hover: Color(0x16FFFFFF),
+    toggle: Color(0x2BFFFFFF),
+    solid: Color(0xFFF1F2F6),
+    onSolid: Color(0xFF16181D),
+    active: Color(0xFFF1F2F6),
+    onActive: Color(0xFF16181D),
+    ink: Color(0xFFF1F2F6),
+    inkSoft: Color(0xFFC4C8D3),
+    inkFaint: Color(0xFF979DAD),
+    accent: Color(0xFF9AB0FF),
+    accentSoft: Color(0x3D9AB0FF),
     onAccent: Color(0xFF10121A),
-    danger: Color(0xFFF2755F),
-    added: Color(0xFF7FD3A0),
-    addedSoft: Color(0xFF16291F),
-    removed: Color(0xFFF29A8B),
-    removedSoft: Color(0xFF331D1B),
+    shadow: Color(0x66000000),
+    danger: Color(0xFFFF8C77),
+    added: Color(0xFF8EDFAF),
+    addedSoft: Color(0x2E4BD68A),
+    removed: Color(0xFFFFA89B),
+    removedSoft: Color(0x2EFF6B52),
   );
 }
 
@@ -83,6 +144,18 @@ extension PaletteContext on BuildContext {
   Palette get palette => Theme.of(this).brightness == Brightness.dark
       ? Palette.dark
       : Palette.light;
+}
+
+/// The type scale.
+abstract final class FontSize {
+  static const caption = 14.0;
+  static const label = 15.0;
+  static const body = 16.5;
+  static const title = 18.0;
+  static const heading = 24.0;
+  static const weekday = 26.0;
+  static const page = 36.0;
+  static const numeral = 86.0;
 }
 
 const _sans = 'Ubuntu Sans';
@@ -134,7 +207,8 @@ ThemeData buildTheme(Brightness brightness) {
     useMaterial3: true,
     fontFamily: _sans,
     fontFamilyFallback: _sansFallback,
-    scaffoldBackgroundColor: p.canvas,
+    // The backdrop shows through.
+    scaffoldBackgroundColor: Colors.transparent,
     canvasColor: p.canvas,
     colorScheme: ColorScheme.fromSeed(
       seedColor: p.accent,
@@ -144,25 +218,17 @@ ThemeData buildTheme(Brightness brightness) {
     highlightColor: Colors.transparent,
     textSelectionTheme: TextSelectionThemeData(
       cursorColor: p.accent,
-      selectionColor: p.accent.withValues(alpha: 0.22),
+      selectionColor: p.accent.withValues(alpha: 0.24),
     ),
     tooltipTheme: TooltipThemeData(
       waitDuration: const Duration(milliseconds: 500),
-      textStyle: sans(12, color: p.canvas),
-      decoration: BoxDecoration(
-        color: p.ink.withValues(alpha: 0.92),
-        borderRadius: BorderRadius.circular(6),
-      ),
-    ),
-    popupMenuTheme: PopupMenuThemeData(
-      color: p.raised,
-      surfaceTintColor: Colors.transparent,
-      elevation: 8,
-      shadowColor: const Color(0x40000000),
-      textStyle: sans(13.5, color: p.ink),
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(10),
-        side: BorderSide(color: p.line),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+      textStyle: sans(FontSize.caption, color: p.canvas),
+      decoration: ShapeDecoration(
+        color: p.ink.withValues(alpha: 0.9),
+        shape: RoundedSuperellipseBorder(
+          borderRadius: BorderRadius.circular(18),
+        ),
       ),
     ),
     scrollbarTheme: ScrollbarThemeData(

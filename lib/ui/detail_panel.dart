@@ -5,6 +5,7 @@ import '../core/time_input.dart';
 import '../data/item.dart';
 import 'app_state.dart';
 import 'format.dart';
+import 'glass.dart';
 import 'history_list.dart';
 import 'item_actions.dart';
 import 'pickers.dart';
@@ -13,9 +14,15 @@ import 'widgets.dart';
 
 /// Right-hand panel: title, schedule, note and history.
 class DetailPanel extends StatelessWidget {
-  const DetailPanel({super.key, required this.item});
+  const DetailPanel({super.key, required this.item, required this.floating});
+
+  static const width = 390.0;
+  static const margin = 12.0;
 
   final Item item;
+
+  /// Whether the panel lies over the list rather than beside it.
+  final bool floating;
 
   @override
   Widget build(BuildContext context) {
@@ -24,121 +31,153 @@ class DetailPanel extends StatelessWidget {
     final ui = scope.ui;
     final p = context.palette;
 
-    return Container(
-      // Give the list in the middle more room in narrow windows.
-      width: MediaQuery.sizeOf(context).width < 1100 ? 320 : 360,
-      decoration: BoxDecoration(
-        color: p.canvas,
-        border: Border(left: BorderSide(color: p.line)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(20, 14, 12, 6),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    store.pathLabel(item.parentId),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: sans(12, color: p.inkFaint),
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(0, margin, margin, margin),
+      child: Glass(
+        shape: squircle(40),
+        color: floating ? p.float : p.sheet,
+        shadow: floating ? p.shadow : null,
+        // Always on: switching it would rebuild the panel and drop unsaved text.
+        blur: true,
+        width: width,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(28, 14, 14, 6),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      store.pathLabel(item.parentId),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: sans(FontSize.caption, color: p.inkFaint),
+                    ),
                   ),
-                ),
-                if (ui.view != MainView.directory)
+                  if (ui.view != MainView.directory)
+                    IconAction(
+                      icon: Icons.account_tree_outlined,
+                      tooltip: 'Show in directory',
+                      size: 40,
+                      onTap: () => ui.reveal(item.id),
+                    ),
                   IconAction(
-                    icon: Icons.account_tree_outlined,
-                    tooltip: 'Show in directory',
-                    onTap: () => ui.reveal(item.id),
+                    icon: Icons.delete_outline_rounded,
+                    tooltip: 'Delete',
+                    size: 40,
+                    onTap: () => deleteItem(context, item),
                   ),
-                IconAction(
-                  icon: Icons.delete_outline_rounded,
-                  tooltip: 'Delete',
-                  onTap: () => deleteItem(context, item),
-                ),
-                IconAction(
-                  icon: Icons.close_rounded,
-                  tooltip: 'Close (Esc)',
-                  onTap: () => ui.select(null),
-                ),
-              ],
+                  IconAction(
+                    icon: Icons.close_rounded,
+                    tooltip: 'Close (Esc)',
+                    size: 40,
+                    onTap: () => ui.select(null),
+                  ),
+                ],
+              ),
             ),
-          ),
-          Expanded(
-            child: ListView(
-              // Rebuild every field when another item is shown.
-              key: ValueKey(item.id),
-              padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
-              children: [
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    if (item.isFolder)
-                      Padding(
-                        padding: const EdgeInsets.only(top: 1, right: 8),
-                        child: Icon(
-                          Icons.folder_rounded,
-                          size: 22,
-                          color: p.accent,
+            Expanded(
+              child: ListView(
+                // Rebuild every field when another item is shown.
+                key: ValueKey(item.id),
+                padding: const EdgeInsets.fromLTRB(16, 4, 16, 26),
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        if (item.isFolder)
+                          Padding(
+                            padding: const EdgeInsets.only(top: 3, right: 12),
+                            child: Icon(
+                              Icons.folder_rounded,
+                              size: 30,
+                              color: p.accent,
+                            ),
+                          )
+                        else
+                          Padding(
+                            padding: const EdgeInsets.only(right: 10),
+                            child: CheckDot(
+                              size: 30,
+                              done: item.isDone,
+                              onTap: () => store.setDone(item.id, !item.isDone),
+                            ),
+                          ),
+                        Expanded(
+                          child: Padding(
+                            padding: const EdgeInsets.only(top: 2),
+                            child: CommitField(
+                              key: const ValueKey('detail-title'),
+                              value: item.title,
+                              maxLines: null,
+                              style: sans(
+                                FontSize.heading,
+                                color: p.ink,
+                                weight: FontWeight.w600,
+                                height: 1.3,
+                              ),
+                              onCommit: (text) =>
+                                  text.trim().isEmpty ||
+                                  store.rename(
+                                    item.id,
+                                    text.replaceAll('\n', ' '),
+                                  ),
+                            ),
+                          ),
                         ),
-                      )
-                    else
-                      Padding(
-                        padding: const EdgeInsets.only(right: 6),
-                        child: CheckDot(
-                          size: 19,
-                          done: item.isDone,
-                          onTap: () => store.setDone(item.id, !item.isDone),
-                        ),
-                      ),
-                    Expanded(
-                      child: CommitField(
-                        key: const ValueKey('detail-title'),
-                        value: item.title,
-                        maxLines: null,
-                        style: sans(
-                          18,
-                          color: p.ink,
-                          weight: FontWeight.w600,
-                          height: 1.35,
-                        ),
-                        onCommit: (text) =>
-                            text.trim().isEmpty ||
-                            store.rename(item.id, text.replaceAll('\n', ' ')),
+                      ],
+                    ),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(12, 10, 12, 16),
+                    child: Text(
+                      [
+                        'Created ${stamp(item.createdAt, store.zone, store.today, inline: true)}',
+                        if (item.completedAt != null)
+                          'Done ${stamp(item.completedAt!, store.zone, store.today, inline: true)}',
+                      ].join('\n'),
+                      style: sans(
+                        FontSize.caption,
+                        color: p.inkFaint,
+                        height: 1.6,
                       ),
                     ),
-                  ],
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  [
-                    'Created ${stamp(item.createdAt, store.zone, store.today, inline: true)}',
-                    if (item.completedAt != null)
-                      'Done ${stamp(item.completedAt!, store.zone, store.today, inline: true)}',
-                  ].join('\n'),
-                  style: sans(12, color: p.inkFaint, height: 1.6),
-                ),
-                const SizedBox(height: 16),
-                if (!item.isFolder) _ScheduleRows(item: item),
-                _Property(
-                  icon: Icons.folder_outlined,
-                  label: 'Folder',
-                  child: _PropertyButton(
-                    text: store.pathLabel(item.parentId),
-                    onTap: () => moveItem(context, item),
                   ),
-                ),
-                const SizedBox(height: 18),
-                const _Heading('NOTES'),
-                _NoteEditor(item: item),
-                const SizedBox(height: 22),
-                const _Heading('HISTORY'),
-                HistoryList(item: item),
-              ],
+                  Glass(
+                    shape: squircle(30),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 8,
+                    ),
+                    child: Column(
+                      children: [
+                        if (!item.isFolder) _ScheduleRows(item: item),
+                        _Property(
+                          icon: Icons.folder_outlined,
+                          label: 'Folder',
+                          child: _PropertyButton(
+                            text: store.pathLabel(item.parentId),
+                            onTap: () => moveItem(context, item),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SectionLabel('Notes'),
+                  _NoteEditor(item: item),
+                  const SectionLabel('History'),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                    child: HistoryList(item: item),
+                  ),
+                ],
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -194,7 +233,7 @@ class _ScheduleRows extends StatelessWidget {
                 IconAction(
                   icon: Icons.close_rounded,
                   tooltip: 'Unschedule',
-                  size: 22,
+                  size: 30,
                   onTap: () => store.setSchedule(item.id, null),
                 ),
             ],
@@ -204,22 +243,32 @@ class _ScheduleRows extends StatelessWidget {
           _Property(
             icon: Icons.schedule_rounded,
             label: 'Time',
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 8),
-              child: CommitField(
-                key: const ValueKey('detail-time'),
-                value: local.minutes == null ? '' : clock(local.minutes!),
-                hint: 'All day',
-                style: mono(13.5, color: p.ink),
-                onCommit: (text) {
-                  final minutes = parseTimeOfDay(text);
-                  // Unrecognised input simply reverts.
-                  if (minutes == null && text.trim().isNotEmpty) return true;
-                  return store.setSchedule(
-                    item.id,
-                    store.scheduleFor(local.date, minutes),
-                  );
-                },
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: Glass(
+                color: p.well,
+                width: 112,
+                height: 38,
+                padding: const EdgeInsets.symmetric(horizontal: 14),
+                child: Center(
+                  child: CommitField(
+                    key: const ValueKey('detail-time'),
+                    value: local.minutes == null ? '' : clock(local.minutes!),
+                    hint: 'All day',
+                    style: mono(FontSize.body, color: p.ink),
+                    onCommit: (text) {
+                      final minutes = parseTimeOfDay(text);
+                      // Unrecognised input simply reverts.
+                      if (minutes == null && text.trim().isNotEmpty) {
+                        return true;
+                      }
+                      return store.setSchedule(
+                        item.id,
+                        store.scheduleFor(local.date, minutes),
+                      );
+                    },
+                  ),
+                ),
               ),
             ),
           ),
@@ -228,10 +277,10 @@ class _ScheduleRows extends StatelessWidget {
             icon: Icons.public_rounded,
             label: 'Zone',
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 8),
+              padding: const EdgeInsets.symmetric(horizontal: 14),
               child: Text(
                 'Set in ${zoneCity(schedule.zone)}',
-                style: sans(12.5, color: p.inkSoft),
+                style: sans(FontSize.label, color: p.inkSoft),
               ),
             ),
           ),
@@ -255,14 +304,14 @@ class _Property extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = context.palette;
     return SizedBox(
-      height: 34,
+      height: 48,
       child: Row(
         children: [
-          Icon(icon, size: 15, color: p.inkFaint),
-          const SizedBox(width: 8),
+          Icon(icon, size: 19, color: p.inkFaint),
+          const SizedBox(width: 10),
           SizedBox(
-            width: 44,
-            child: Text(label, style: sans(12.5, color: p.inkSoft)),
+            width: 56,
+            child: Text(label, style: sans(FontSize.label, color: p.inkSoft)),
           ),
           Expanded(child: child),
         ],
@@ -289,42 +338,19 @@ class _PropertyButton extends StatelessWidget {
       alignment: Alignment.centerLeft,
       child: Hoverable(
         onTap: onTap,
-        builder: (context, hovered) => Container(
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
-          decoration: BoxDecoration(
-            color: hovered ? p.hover : null,
-            borderRadius: BorderRadius.circular(7),
-          ),
+        builder: (context, hovered) => Glass(
+          color: hovered ? p.hover : p.well,
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
           child: Text(
             text,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: sans(13.5, color: muted ? p.inkFaint : p.ink),
+            style: sans(FontSize.label, color: muted ? p.inkFaint : p.ink),
           ),
         ),
       ),
     );
   }
-}
-
-class _Heading extends StatelessWidget {
-  const _Heading(this.text);
-
-  final String text;
-
-  @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(bottom: 10),
-    child: Text(
-      text,
-      style: sans(
-        11.5,
-        color: context.palette.inkFaint,
-        weight: FontWeight.w600,
-        spacing: 1.5,
-      ),
-    ),
-  );
 }
 
 /// Note editor. Each save (Ctrl+S, the button, or leaving the field) is a revision.
@@ -399,6 +425,7 @@ class _NoteEditorState extends State<_NoteEditor> {
     final p = context.palette;
     final versions = store.noteVersions(widget.item.id);
     final latest = versions.isEmpty ? null : versions.last;
+    final focused = _focus.hasFocus;
 
     return CallbackShortcuts(
       bindings: {
@@ -409,33 +436,27 @@ class _NoteEditorState extends State<_NoteEditor> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          AnimatedContainer(
-            duration: const Duration(milliseconds: 140),
-            padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(
-              color: _focus.hasFocus ? p.canvas : p.rail,
-              borderRadius: BorderRadius.circular(10),
-              border: Border.all(color: _focus.hasFocus ? p.accent : p.line),
-            ),
+          Glass(
+            shape: squircle(30),
+            color: focused ? p.glassHover : p.glass,
+            shadow: focused ? p.accent.withValues(alpha: 0.28) : null,
+            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
             child: TextField(
               key: const ValueKey('note'),
               controller: _controller,
               focusNode: _focus,
               minLines: 4,
               maxLines: 14,
-              style: sans(13.5, color: p.ink, height: 1.6),
-              decoration: bareInput(
-                context,
-                hint: 'Write something…',
-                size: 13.5,
-              ),
+              style: sans(FontSize.body, color: p.ink, height: 1.55),
+              decoration: bareInput(context, hint: 'Write something…'),
             ),
           ),
-          const SizedBox(height: 6),
+          const SizedBox(height: 10),
           SizedBox(
-            height: 30,
+            height: 42,
             child: Row(
               children: [
+                const SizedBox(width: 12),
                 Expanded(
                   child: Text(
                     _dirty
@@ -446,7 +467,10 @@ class _NoteEditorState extends State<_NoteEditor> {
                               '${stamp(latest.event.at, store.zone, store.today)}',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: sans(12, color: _dirty ? p.accent : p.inkFaint),
+                    style: sans(
+                      FontSize.caption,
+                      color: _dirty ? p.accent : p.inkFaint,
+                    ),
                   ),
                 ),
                 if (_dirty)

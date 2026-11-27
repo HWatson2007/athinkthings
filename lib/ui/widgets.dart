@@ -1,10 +1,13 @@
 /// Small widgets shared by the views.
 library;
 
+import 'dart:math';
+
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'app_state.dart';
+import 'glass.dart';
 import 'theme.dart';
 
 /// Common hover and click handling.
@@ -14,11 +17,15 @@ class Hoverable extends StatefulWidget {
     required this.builder,
     this.onTap,
     this.onSecondaryTapUp,
+    this.focusShape = capsule,
   });
 
   final Widget Function(BuildContext context, bool hovered) builder;
   final VoidCallback? onTap;
   final GestureTapUpCallback? onSecondaryTapUp;
+
+  /// Outline of the ring shown to keyboard users.
+  final OutlinedBorder focusShape;
 
   @override
   State<Hoverable> createState() => _HoverableState();
@@ -47,11 +54,12 @@ class _HoverableState extends State<Hoverable> {
         onSecondaryTapUp: widget.onSecondaryTapUp,
         child: DecoratedBox(
           position: DecorationPosition.foreground,
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(8),
-            border: _focused
-                ? Border.all(color: context.palette.accent, width: 1.5)
-                : null,
+          decoration: ShapeDecoration(
+            shape: widget.focusShape.copyWith(
+              side: _focused
+                  ? BorderSide(color: context.palette.accent, width: 2)
+                  : BorderSide.none,
+            ),
           ),
           child: widget.builder(context, _hovered || _focused),
         ),
@@ -60,19 +68,24 @@ class _HoverableState extends State<Hoverable> {
   }
 }
 
+/// A round icon button.
 class IconAction extends StatelessWidget {
   const IconAction({
     super.key,
     required this.icon,
     required this.tooltip,
     required this.onTap,
-    this.size = 28,
+    this.size = 36,
+    this.filled = false,
   });
 
   final IconData icon;
   final String tooltip;
   final VoidCallback onTap;
   final double size;
+
+  /// Whether the circle shows when the pointer is elsewhere.
+  final bool filled;
 
   @override
   Widget build(BuildContext context) {
@@ -84,16 +97,17 @@ class IconAction extends StatelessWidget {
         label: tooltip,
         child: Hoverable(
           onTap: onTap,
-          builder: (context, hovered) => Container(
+          focusShape: const CircleBorder(),
+          builder: (context, hovered) => Glass(
+            shape: const CircleBorder(),
             width: size,
             height: size,
-            decoration: BoxDecoration(
-              color: hovered ? p.hover : null,
-              borderRadius: BorderRadius.circular(7),
-            ),
+            color: filled
+                ? (hovered ? p.glassHover : p.glass)
+                : (hovered ? p.hover : p.hover.withValues(alpha: 0)),
             child: Icon(
               icon,
-              size: size * 0.62,
+              size: size * 0.56,
               color: hovered ? p.ink : p.inkSoft,
             ),
           ),
@@ -103,21 +117,24 @@ class IconAction extends StatelessWidget {
   }
 }
 
-enum ButtonTone { plain, outline, primary, danger }
+enum ButtonTone { glass, plain, solid, primary, danger }
 
+/// A capsule button.
 class AppButton extends StatelessWidget {
   const AppButton({
     super.key,
     required this.label,
     required this.onTap,
     this.icon,
-    this.tone = ButtonTone.outline,
+    this.tone = ButtonTone.glass,
+    this.height = 42,
   });
 
   final String label;
   final VoidCallback onTap;
   final IconData? icon;
   final ButtonTone tone;
+  final double height;
 
   @override
   Widget build(BuildContext context) {
@@ -125,46 +142,35 @@ class AppButton extends StatelessWidget {
     return Hoverable(
       onTap: onTap,
       builder: (context, hovered) {
-        final (background, foreground, border) = switch (tone) {
+        final none = p.hover.withValues(alpha: 0);
+        final (background, foreground) = switch (tone) {
           ButtonTone.primary => (
-            hovered ? p.accent.withValues(alpha: 0.88) : p.accent,
+            hovered ? p.accent.withValues(alpha: 0.86) : p.accent,
             p.onAccent,
-            null,
           ),
-          ButtonTone.outline => (
-            hovered ? p.hover : Colors.transparent,
-            p.ink,
-            p.line,
-          ),
-          ButtonTone.plain => (
-            hovered ? p.hover : Colors.transparent,
-            p.inkSoft,
-            null,
-          ),
-          ButtonTone.danger => (
-            hovered ? p.removedSoft : Colors.transparent,
-            p.danger,
-            null,
-          ),
+          ButtonTone.glass => (hovered ? p.glassHover : p.glass, p.ink),
+          ButtonTone.solid => (p.solid, p.onSolid),
+          ButtonTone.plain => (hovered ? p.hover : none, p.inkSoft),
+          ButtonTone.danger => (hovered ? p.removedSoft : none, p.danger),
         };
-        return Container(
-          height: 30,
-          padding: const EdgeInsets.symmetric(horizontal: 11),
-          decoration: BoxDecoration(
-            color: background,
-            borderRadius: BorderRadius.circular(8),
-            border: border == null ? null : Border.all(color: border),
-          ),
+        return Glass(
+          color: background,
+          height: height,
+          padding: const EdgeInsets.symmetric(horizontal: 18),
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
               if (icon != null) ...[
-                Icon(icon, size: 15, color: foreground),
-                const SizedBox(width: 6),
+                Icon(icon, size: 18, color: foreground),
+                const SizedBox(width: 8),
               ],
               Text(
                 label,
-                style: sans(13, color: foreground, weight: FontWeight.w500),
+                style: sans(
+                  FontSize.label,
+                  color: foreground,
+                  weight: FontWeight.w500,
+                ),
               ),
             ],
           ),
@@ -174,13 +180,13 @@ class AppButton extends StatelessWidget {
   }
 }
 
-/// A round checkbox.
+/// A round toggle that checks a task off.
 class CheckDot extends StatelessWidget {
   const CheckDot({
     super.key,
     required this.done,
     required this.onTap,
-    this.size = 18,
+    this.size = 28,
   });
 
   final bool done;
@@ -195,6 +201,7 @@ class CheckDot extends StatelessWidget {
       label: done ? 'Mark as not done' : 'Mark as done',
       child: Hoverable(
         onTap: onTap,
+        focusShape: const CircleBorder(),
         builder: (context, hovered) => Padding(
           padding: const EdgeInsets.all(3),
           child: AnimatedContainer(
@@ -203,17 +210,13 @@ class CheckDot extends StatelessWidget {
             height: size,
             decoration: BoxDecoration(
               shape: BoxShape.circle,
-              color: done ? p.accent : Colors.transparent,
-              border: Border.all(
-                width: 1.5,
-                color: done || hovered ? p.accent : p.inkFaint,
-              ),
+              color: done ? p.active : p.toggle,
             ),
             child: done || hovered
                 ? Icon(
                     Icons.check_rounded,
-                    size: size * 0.68,
-                    color: done ? p.onAccent : p.accent.withValues(alpha: 0.5),
+                    size: size * 0.64,
+                    color: done ? p.onActive : p.inkFaint,
                   )
                 : null,
           ),
@@ -223,11 +226,31 @@ class CheckDot extends StatelessWidget {
   }
 }
 
+/// A small heading above a group.
+class SectionLabel extends StatelessWidget {
+  const SectionLabel(this.text, {super.key});
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.fromLTRB(16, 20, 16, 10),
+    child: Text(
+      text,
+      style: sans(
+        FontSize.label,
+        color: context.palette.inkSoft,
+        weight: FontWeight.w600,
+      ),
+    ),
+  );
+}
+
 /// Input decoration without border or fill.
 InputDecoration bareInput(BuildContext context, {String? hint, double? size}) =>
     InputDecoration.collapsed(
       hintText: hint,
-      hintStyle: sans(size ?? 14, color: context.palette.inkFaint),
+      hintStyle: sans(size ?? FontSize.body, color: context.palette.inkFaint),
     );
 
 /// Whether the whole window has lost focus. On desktop, fields briefly lose focus then and get it
@@ -369,11 +392,16 @@ class EmptyState extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(icon, size: 34, color: p.inkFaint.withValues(alpha: 0.7)),
-            const SizedBox(height: 14),
-            Text(title, style: sans(15, color: p.inkSoft)),
+            Glass(
+              shape: const CircleBorder(),
+              width: 88,
+              height: 88,
+              child: Icon(icon, size: 38, color: p.inkFaint),
+            ),
+            const SizedBox(height: 18),
+            Text(title, style: sans(FontSize.title, color: p.inkSoft)),
             const SizedBox(height: 6),
-            Text(hint, style: sans(12.5, color: p.inkFaint)),
+            Text(hint, style: sans(FontSize.label, color: p.inkFaint)),
           ],
         ),
       ),
@@ -381,28 +409,122 @@ class EmptyState extends StatelessWidget {
   }
 }
 
-/// The app's dialog style.
-Future<T?> showAppDialog<T>(
+/// A sheet of frosted glass over the dimmed app.
+Future<T?> showGlassDialog<T>(
   BuildContext context, {
   required double width,
   required Widget child,
-}) => showDialog<T>(
+}) => showGeneralDialog<T>(
   context: context,
-  barrierColor: const Color(0x52000000),
-  builder: (context) {
-    final p = context.palette;
-    return Dialog(
-      backgroundColor: p.raised,
-      surfaceTintColor: Colors.transparent,
-      insetPadding: const EdgeInsets.all(32),
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(14),
-        side: BorderSide(color: p.line),
+  barrierDismissible: true,
+  barrierLabel: 'Dismiss',
+  barrierColor: const Color(0x240B0D14),
+  transitionDuration: const Duration(milliseconds: 180),
+  // Scaling only: a fade would put the dialog in a layer of its own, and the
+  // blur would vanish while it animates.
+  transitionBuilder: (context, animation, _, child) => ScaleTransition(
+    scale: CurvedAnimation(
+      parent: animation,
+      curve: Curves.easeOutCubic,
+    ).drive(Tween(begin: 0.95, end: 1)),
+    child: child,
+  ),
+  pageBuilder: (context, _, _) => Center(
+    child: Padding(
+      padding: const EdgeInsets.all(28),
+      child: Glass(
+        shape: squircle(40),
+        color: context.palette.float,
+        shadow: context.palette.shadow,
+        blur: true,
+        width: width,
+        child: Material(type: MaterialType.transparency, child: child),
       ),
-      child: SizedBox(width: width, child: child),
+    ),
+  ),
+);
+
+typedef MenuEntry = ({String value, IconData icon, String label, bool danger});
+
+/// A context menu at [at] (global coordinates). Returns the chosen value.
+Future<String?> showGlassMenu(
+  BuildContext context,
+  Offset at,
+  List<MenuEntry> entries,
+) => showGeneralDialog<String>(
+  context: context,
+  barrierDismissible: true,
+  barrierLabel: 'Dismiss',
+  barrierColor: Colors.transparent,
+  transitionDuration: Duration.zero,
+  pageBuilder: (context, _, _) {
+    final p = context.palette;
+    return CustomSingleChildLayout(
+      delegate: _MenuLayout(at),
+      child: Glass(
+        shape: squircle(30),
+        color: p.float,
+        shadow: p.shadow,
+        blur: true,
+        width: 250,
+        padding: const EdgeInsets.all(8),
+        child: Material(
+          type: MaterialType.transparency,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (final entry in entries)
+                Hoverable(
+                  onTap: () => Navigator.pop(context, entry.value),
+                  builder: (context, hovered) {
+                    final color = entry.danger ? p.danger : p.ink;
+                    return Glass(
+                      color: hovered
+                          ? p.glassHover
+                          : p.glassHover.withValues(alpha: 0),
+                      height: 44,
+                      padding: const EdgeInsets.symmetric(horizontal: 16),
+                      child: Row(
+                        children: [
+                          Icon(entry.icon, size: 19, color: color),
+                          const SizedBox(width: 12),
+                          Text(
+                            entry.label,
+                            style: sans(FontSize.label, color: color),
+                          ),
+                        ],
+                      ),
+                    );
+                  },
+                ),
+            ],
+          ),
+        ),
+      ),
     );
   },
 );
+
+/// Puts a menu at the anchor, moved as needed to stay inside the window.
+class _MenuLayout extends SingleChildLayoutDelegate {
+  _MenuLayout(this.anchor);
+
+  final Offset anchor;
+
+  @override
+  BoxConstraints getConstraintsForChild(BoxConstraints constraints) =>
+      constraints.loosen();
+
+  @override
+  Offset getPositionForChild(Size size, Size childSize) => Offset(
+    max(8, min(anchor.dx, size.width - childSize.width - 8)),
+    max(8, min(anchor.dy, size.height - childSize.height - 8)),
+  );
+
+  @override
+  bool shouldRelayout(_MenuLayout old) => old.anchor != anchor;
+}
 
 /// A short-lived message at the bottom, optionally with Undo.
 void showToast(BuildContext context, String message, {VoidCallback? onUndo}) {
@@ -412,24 +534,41 @@ void showToast(BuildContext context, String message, {VoidCallback? onUndo}) {
   messenger.showSnackBar(
     SnackBar(
       behavior: SnackBarBehavior.floating,
-      width: 360,
+      width: 420,
       persist: false,
       duration: const Duration(seconds: 5),
-      backgroundColor: p.ink,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-      content: Text(
-        message,
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-        style: sans(13, color: p.canvas),
-      ),
-      action: onUndo == null
-          ? null
-          : SnackBarAction(
-              label: 'Undo',
-              textColor: p.canvas,
-              onPressed: onUndo,
+      backgroundColor: Colors.transparent,
+      elevation: 0,
+      padding: EdgeInsets.zero,
+      clipBehavior: Clip.none,
+      content: Glass(
+        color: p.float,
+        shadow: p.shadow,
+        blur: true,
+        height: 56,
+        padding: const EdgeInsets.only(left: 22, right: 7),
+        child: Row(
+          children: [
+            Expanded(
+              child: Text(
+                message,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: sans(FontSize.label, color: p.ink),
+              ),
             ),
+            if (onUndo != null)
+              AppButton(
+                label: 'Undo',
+                tone: ButtonTone.primary,
+                onTap: () {
+                  messenger.hideCurrentSnackBar();
+                  onUndo();
+                },
+              ),
+          ],
+        ),
+      ),
     ),
   );
 }

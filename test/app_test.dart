@@ -4,6 +4,7 @@ import 'package:athinkthings/core/civil_date.dart';
 import 'package:athinkthings/data/event.dart';
 import 'package:athinkthings/data/item.dart';
 import 'package:athinkthings/data/store.dart';
+import 'package:athinkthings/ui/detail_panel.dart';
 import 'package:athinkthings/ui/widgets.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/rendering.dart';
@@ -392,6 +393,25 @@ void main() {
     expect(find.text('Tokyo'), findsOneWidget);
   });
 
+  appTest('resizing keeps unsaved note text', (tester) async {
+    store.create(ItemKind.task, 'Alpha', schedule: AllDay(today));
+    await pumpApp(tester, store);
+    await tester.tap(find.text('Alpha'));
+    await tester.pumpAndSettle();
+    await tester.tap(note);
+    await tester.enterText(note, 'half typed');
+
+    DetailPanel panel() => tester.widget(find.byType(DetailPanel));
+    expect(panel().floating, isFalse);
+    tester.view.physicalSize = const Size(1000, 700);
+    await tester.pumpAndSettle();
+    expect(panel().floating, isTrue);
+
+    expect(tester.widget<TextField>(note).controller!.text, 'half typed');
+    expect(tester.widget<TextField>(note).focusNode!.hasFocus, isTrue);
+    expect(task('Alpha').note, isEmpty);
+  });
+
   appTest('long dates are not cut off at minimum size', (tester) async {
     // A Thursday, looking back at "Wednesday, Yesterday" in September.
     clock.now = DateTime.utc(2026, 10, 1, 2);
@@ -420,7 +440,17 @@ void main() {
       final paragraph = tester.renderObject<RenderParagraph>(find.text(text));
       expect(paragraph.didExceedMaxLines, isFalse, reason: text);
     }
-    await tester.ensureVisible(find.text('View diff'));
+    // The history is below the fold; the list builds it once scrolled to.
+    await tester.scrollUntilVisible(
+      find.text('View diff'),
+      120,
+      scrollable: find
+          .descendant(
+            of: find.byType(DetailPanel),
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
     await tester.pumpAndSettle();
     final stamp = tester.renderObject<RenderParagraph>(
       find.textContaining(RegExp(r'^Today \d\d:\d\d:\d\d$')).first,

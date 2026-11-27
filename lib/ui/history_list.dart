@@ -6,6 +6,7 @@ import '../data/item.dart';
 import '../data/store.dart';
 import 'app_state.dart';
 import 'format.dart';
+import 'glass.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
@@ -73,28 +74,23 @@ class _HistoryListState extends State<HistoryList> {
             width: 18,
             child: Column(
               children: [
-                const SizedBox(height: 6),
+                const SizedBox(height: 7),
                 Container(
-                  width: 7,
-                  height: 7,
+                  width: 10,
+                  height: 10,
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
                     color: event.type == EventType.complete
                         ? p.accent
-                        : p.canvas,
-                    border: Border.all(
-                      color: event.type == EventType.complete
-                          ? p.accent
-                          : p.inkFaint,
-                      width: 1.3,
-                    ),
+                        : p.inkFaint.withValues(alpha: 0.55),
                   ),
                 ),
-                if (!last) Expanded(child: Container(width: 1, color: p.line)),
+                if (!last)
+                  Expanded(child: Container(width: 2, color: p.toggle)),
               ],
             ),
           ),
-          const SizedBox(width: 6),
+          const SizedBox(width: 8),
           Expanded(
             child: Padding(
               padding: const EdgeInsets.only(bottom: 14),
@@ -103,7 +99,7 @@ class _HistoryListState extends State<HistoryList> {
                 children: [
                   Text(
                     _describe(store, event, version),
-                    style: sans(13, color: p.ink, height: 1.45),
+                    style: sans(FontSize.label, color: p.ink, height: 1.45),
                   ),
                   const SizedBox(height: 2),
                   Row(
@@ -125,7 +121,7 @@ class _HistoryListState extends State<HistoryList> {
                                   ),
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
-                                  style: mono(11.5, color: p.inkFaint),
+                                  style: mono(13.5, color: p.inkFaint),
                                 ),
                               ),
                             ),
@@ -133,12 +129,12 @@ class _HistoryListState extends State<HistoryList> {
                               const SizedBox(width: 8),
                               Text(
                                 '+$added',
-                                style: mono(11.5, color: p.added),
+                                style: mono(13.5, color: p.added),
                               ),
                               const SizedBox(width: 4),
                               Text(
                                 '−$removed',
-                                style: mono(11.5, color: p.removed),
+                                style: mono(13.5, color: p.removed),
                               ),
                             ],
                           ],
@@ -149,11 +145,17 @@ class _HistoryListState extends State<HistoryList> {
                           onTap: () => setState(() {
                             if (!_open.remove(event.id)) _open.add(event.id);
                           }),
-                          builder: (context, hovered) => Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: 4),
+                          builder: (context, hovered) => Glass(
+                            color: hovered
+                                ? p.accentSoft
+                                : p.accentSoft.withValues(alpha: 0),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 4,
+                            ),
                             child: Text(
                               expanded ? 'Hide' : 'View diff',
-                              style: sans(12, color: p.accent),
+                              style: sans(FontSize.caption, color: p.accent),
                             ),
                           ),
                         ),
@@ -251,50 +253,56 @@ class _DiffBox extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
-    return Container(
-      width: double.infinity,
-      clipBehavior: Clip.antiAlias,
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: p.line),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          for (final line in lines.take(_limit))
-            Container(
-              color: switch (line.kind) {
-                DiffKind.added => p.addedSoft,
-                DiffKind.removed => p.removedSoft,
-                DiffKind.same => null,
-              },
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-              child: Text(
-                '${switch (line.kind) {
-                  DiffKind.added => '+',
-                  DiffKind.removed => '−',
-                  DiffKind.same => ' ',
-                }} ${line.text}',
-                style: sans(
-                  12.5,
-                  height: 1.5,
-                  color: switch (line.kind) {
-                    DiffKind.added => p.added,
-                    DiffKind.removed => p.removed,
-                    DiffKind.same => p.inkSoft,
-                  },
+    return ClipPath(
+      clipper: ShapeBorderClipper(shape: squircle(24)),
+      child: Container(
+        width: double.infinity,
+        color: p.well,
+        padding: const EdgeInsets.symmetric(vertical: 8),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            for (final line in lines.take(_limit))
+              Container(
+                color: switch (line.kind) {
+                  DiffKind.added => p.addedSoft,
+                  DiffKind.removed => p.removedSoft,
+                  DiffKind.same => null,
+                },
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 3,
+                ),
+                child: Text(
+                  '${switch (line.kind) {
+                    DiffKind.added => '+',
+                    DiffKind.removed => '−',
+                    DiffKind.same => ' ',
+                  }} ${line.text}',
+                  style: sans(
+                    FontSize.caption,
+                    height: 1.5,
+                    color: switch (line.kind) {
+                      DiffKind.added => p.added,
+                      DiffKind.removed => p.removed,
+                      DiffKind.same => p.inkSoft,
+                    },
+                  ),
                 ),
               ),
-            ),
-          if (lines.length > _limit)
-            Padding(
-              padding: const EdgeInsets.all(8),
-              child: Text(
-                'More lines not shown: ${lines.length - _limit}',
-                style: sans(11.5, color: p.inkFaint),
+            if (lines.length > _limit)
+              Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 6,
+                ),
+                child: Text(
+                  'More lines not shown: ${lines.length - _limit}',
+                  style: sans(FontSize.caption, color: p.inkFaint),
+                ),
               ),
-            ),
-        ],
+          ],
+        ),
       ),
     );
   }

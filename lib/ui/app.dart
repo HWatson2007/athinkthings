@@ -9,6 +9,7 @@ import '../data/store.dart';
 import 'app_state.dart';
 import 'detail_panel.dart';
 import 'directory_view.dart';
+import 'glass.dart';
 import 'schedule_view.dart';
 import 'sidebar.dart';
 import 'theme.dart';
@@ -80,7 +81,7 @@ class _AThinkThingsAppState extends State<AThinkThingsApp> {
           ThemeSetting.light => ThemeMode.light,
           ThemeSetting.dark => ThemeMode.dark,
         },
-        home: _Shell(warning: widget.warning),
+        home: Backdrop(child: _Shell(warning: widget.warning)),
       ),
     ),
   );
@@ -144,19 +145,45 @@ class _ShellState extends State<_Shell> {
                   onClose: () => setState(() => _warning = null),
                 ),
               Expanded(
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    const Sidebar(),
-                    Expanded(
-                      child: switch (ui.view) {
-                        MainView.schedule => const ScheduleView(),
-                        MainView.directory => const DirectoryView(),
-                        MainView.trash => const TrashView(),
-                      },
-                    ),
-                    if (detail != null) DetailPanel(item: detail),
-                  ],
+                child: LayoutBuilder(
+                  builder: (context, constraints) {
+                    // Too narrow for three columns: the details float over the list.
+                    final floating = constraints.maxWidth < 1180;
+                    return Stack(
+                      children: [
+                        Positioned.fill(
+                          right: detail != null && !floating
+                              ? DetailPanel.width + DetailPanel.margin
+                              : 0,
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              const Sidebar(),
+                              Expanded(
+                                child: switch (ui.view) {
+                                  MainView.schedule => const ScheduleView(),
+                                  MainView.directory => const DirectoryView(),
+                                  MainView.trash => const TrashView(),
+                                },
+                              ),
+                            ],
+                          ),
+                        ),
+                        // Same place in the tree either way, so resizing the
+                        // window keeps what is being typed.
+                        if (detail != null)
+                          Positioned(
+                            top: 0,
+                            right: 0,
+                            bottom: 0,
+                            child: DetailPanel(
+                              item: detail,
+                              floating: floating,
+                            ),
+                          ),
+                      ],
+                    );
+                  },
                 ),
               ),
             ],
@@ -176,22 +203,26 @@ class _Banner extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
-    return Container(
-      color: p.removedSoft,
-      padding: const EdgeInsets.fromLTRB(16, 6, 8, 6),
-      child: Row(
-        children: [
-          Icon(Icons.error_outline_rounded, size: 17, color: p.danger),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Text(message, style: sans(13, color: p.ink)),
-          ),
-          IconAction(
-            icon: Icons.close_rounded,
-            tooltip: 'Dismiss',
-            onTap: onClose,
-          ),
-        ],
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 12, 12, 0),
+      child: Glass(
+        color: Color.alphaBlend(p.removedSoft, p.glass),
+        constraints: const BoxConstraints(minHeight: 52),
+        padding: const EdgeInsets.fromLTRB(22, 6, 8, 6),
+        child: Row(
+          children: [
+            Icon(Icons.error_outline_rounded, size: 21, color: p.danger),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Text(message, style: sans(FontSize.label, color: p.ink)),
+            ),
+            IconAction(
+              icon: Icons.close_rounded,
+              tooltip: 'Dismiss',
+              onTap: onClose,
+            ),
+          ],
+        ),
       ),
     );
   }

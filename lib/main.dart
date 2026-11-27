@@ -7,6 +7,7 @@ import 'data/journal.dart';
 import 'data/store.dart';
 import 'ui/app.dart';
 import 'ui/fonts.dart';
+import 'ui/glass.dart';
 import 'ui/theme.dart';
 
 /// Data directory following XDG; `ATHINKTHINGS_DATA_DIR` overrides it.
@@ -61,11 +62,17 @@ class _StartupError extends StatelessWidget {
     debugShowCheckedModeBanner: false,
     theme: buildTheme(Brightness.light),
     darkTheme: buildTheme(Brightness.dark),
-    home: Scaffold(
-      body: Center(
-        child: Padding(
-          padding: const EdgeInsets.all(32),
-          child: Text(message, textAlign: TextAlign.center, style: sans(15)),
+    home: Backdrop(
+      child: Scaffold(
+        body: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(32),
+            child: Text(
+              message,
+              textAlign: TextAlign.center,
+              style: sans(FontSize.title),
+            ),
+          ),
         ),
       ),
     ),
