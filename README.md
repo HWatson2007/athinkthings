@@ -19,6 +19,25 @@ flutter build linux --release
 The result is in `build/linux/x64/release/bundle/`. Copy the whole directory and run the
 `athinkthings` binary inside it.
 
+## Installing
+
+On Ubuntu and other Debian-based systems, build a package and install it:
+
+```bash
+packaging/build-deb.sh
+```
+
+```bash
+sudo apt install ./build/deb/athinkthings_*.deb
+```
+
+This adds aThinkThings to the application menu and an `athinkthings` command. The version comes
+from `pubspec.yaml`. A package built on one distribution release may not run on older ones.
+
+To uninstall, run `sudo apt remove athinkthings`. Your data is left in place.
+
+## Fonts
+
 The UI uses Ubuntu Sans (shipped with Ubuntu) and falls back to the system default font when it is
 not installed.
 
@@ -71,6 +90,7 @@ lib/core/   dates, time zones, time parsing, line diff (no UI)
 lib/data/   events, the journal file, application state (Store)
 lib/ui/     the interface
 test/       unit and widget tests
+packaging/  icon, menu entry and the Debian package script
 ```
 
 ```bash

@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=aThinkThings
+GenericName=Schedule Manager
+Comment=A day schedule and a folder hierarchy for your tasks
+Exec=athinkthings
+Icon=app.athinkthings.athinkthings
+Terminal=false
+Categories=Office;Calendar;
+Keywords=task;todo;schedule;planner;
+StartupWMClass=app.athinkthings.athinkthings
