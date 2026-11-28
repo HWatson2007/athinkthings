@@ -2,9 +2,10 @@ import 'package:flutter/foundation.dart';
 
 import '../core/civil_date.dart';
 import '../core/timezone.dart';
+import 'apply.dart' as rules;
 import 'event.dart';
 import 'item.dart';
-import 'journal.dart';
+import 'storage.dart';
 
 enum ThemeSetting { system, light, dark }
 
@@ -14,29 +15,37 @@ typedef AgendaEntry = ({Item item, int? minutes});
 /// One revision of a note.
 typedef NoteVersion = ({int number, String text, LogEvent event});
 
-/// App state. Every change is written to the journal before memory is updated.
+/// App state. Every change is saved before memory is updated.
 class Store extends ChangeNotifier {
   Store({
-    required this._sink,
+    required this._storage,
     required this.zones,
     required this.systemZoneName,
-    Iterable<LogEvent> history = const [],
     DateTime Function()? clock,
   }) : _clock = clock ?? DateTime.now {
-    history.forEach(_apply);
+    final snapshot = _storage.load();
+    snapshot.items.forEach(_put);
+    _zoneSetting = snapshot.settings[SettingKey.timezone];
+    _theme =
+        ThemeSetting.values.asNameMap()[snapshot.settings[SettingKey.theme]] ??
+        ThemeSetting.system;
   }
 
-  final EventSink _sink;
+  final Storage _storage;
   final ZoneDatabase zones;
   final String systemZoneName;
   final DateTime Function() _clock;
 
   final _items = <String, Item>{};
-  final _history = <String, List<LogEvent>>{};
+
+  /// The items directly in each folder (null is the root), deleted ones included.
+  final _children = <String?, List<Item>>{};
+
+  /// The history read last, so that rebuilding a screen does not query again.
+  ({String id, List<LogEvent> events})? _recent;
   String? _zoneSetting;
   ThemeSetting _theme = ThemeSetting.system;
   String? _error;
-  int _created = 0;
 
   /// Describes the most recent failed write.
   String? get error => _error;
@@ -95,8 +104,8 @@ class Store extends ChangeNotifier {
 
   /// Contents of a folder (null is the root): folders first, then by creation.
   List<Item> children(String? parentId) =>
-      _items.values
-          .where((i) => i.parentId == parentId && i.deletedAt == null)
+      (_children[parentId] ?? const <Item>[])
+          .where((i) => i.deletedAt == null)
           .toList()
         ..sort((a, b) {
           if (a.isFolder != b.isFolder) return a.isFolder ? -1 : 1;
@@ -151,13 +160,18 @@ class Store extends ChangeNotifier {
         localize(item.schedule!).date,
   };
 
-  /// Every operation on an item, oldest first.
-  List<LogEvent> historyOf(String id) => List.unmodifiable(_history[id] ?? []);
+  /// Every operation on an item, oldest first. Read from storage when asked for.
+  List<LogEvent> historyOf(String id) {
+    if (_recent?.id != id) {
+      _recent = (id: id, events: List.unmodifiable(_storage.historyOf(id)));
+    }
+    return _recent!.events;
+  }
 
   List<NoteVersion> noteVersions(String id) {
     var number = 0;
     return [
-      for (final event in _history[id] ?? const <LogEvent>[])
+      for (final event in historyOf(id))
         if (event.type == EventType.note)
           (
             number: ++number,
@@ -168,16 +182,8 @@ class Store extends ChangeNotifier {
   }
 
   /// Whether [folderId] is [id] itself or lies inside it.
-  bool isSameOrInside(String? folderId, String id) {
-    for (
-      var node = _items[folderId];
-      node != null;
-      node = _items[node.parentId]
-    ) {
-      if (node.id == id) return true;
-    }
-    return false;
-  }
+  bool isSameOrInside(String? folderId, String id) =>
+      rules.isSameOrInside(_items, folderId, id);
 
   // ───────────────────────── Operations
   // Nothing is logged when nothing changes; false means a failed write or bad input.
@@ -270,27 +276,29 @@ class Store extends ChangeNotifier {
   bool setZoneSetting(String? name) {
     if (name != null && zones.find(name) == null) return false;
     if (_zoneSetting == name) return true;
-    return _record(EventType.setting, null, {
-      'key': 'timezone',
-      'value': name,
-      'from': _zoneSetting,
-    });
+    if (!_write(() => _storage.saveSetting(SettingKey.timezone, name))) {
+      return false;
+    }
+    _zoneSetting = name;
+    notifyListeners();
+    return true;
   }
 
   bool setTheme(ThemeSetting theme) {
     if (_theme == theme) return true;
-    return _record(EventType.setting, null, {
-      'key': 'theme',
-      'value': theme.name,
-      'from': _theme.name,
-    });
+    if (!_write(() => _storage.saveSetting(SettingKey.theme, theme.name))) {
+      return false;
+    }
+    _theme = theme;
+    notifyListeners();
+    return true;
   }
 
   // ───────────────────────── Internals
 
   bool _record(
     String type,
-    String? itemId, [
+    String itemId, [
     Map<String, Object?> data = const {},
   ]) {
     final event = LogEvent(
@@ -301,87 +309,39 @@ class Store extends ChangeNotifier {
       itemId: itemId,
       data: data,
     );
+    final next = rules.applyEvent(_items, event);
+    if (next == null || !_write(() => _storage.save(event, next))) return false;
+    _put(next);
+    if (_recent?.id == itemId) _recent = null;
+    notifyListeners();
+    return true;
+  }
+
+  /// Runs a write; on failure reports it and returns false.
+  bool _write(void Function() write) {
     try {
-      _sink.append(event);
+      write();
     } on Exception catch (error) {
       _error = 'Could not save. This change was not applied: $error';
       notifyListeners();
       return false;
     }
     _error = null;
-    _apply(event);
-    notifyListeners();
     return true;
   }
 
-  void _apply(LogEvent event) {
-    final data = event.data;
-    if (event.type == EventType.setting) {
-      final value = data['value'];
-      switch (data['key']) {
-        case 'timezone':
-          _zoneSetting = value is String ? value : null;
-        case 'theme':
-          _theme = ThemeSetting.values.asNameMap()[value] ?? _theme;
-      }
+  /// Adds an item, or updates the one with the same id in place.
+  void _put(Item next) {
+    final item = _items[next.id];
+    if (item == null) {
+      _items[next.id] = next;
+      (_children[next.parentId] ??= []).add(next);
       return;
     }
-
-    final id = event.itemId;
-    if (id == null) return;
-
-    if (event.type == EventType.create) {
-      final kind = ItemKind.values.asNameMap()[data['kind']];
-      final title = data['title'];
-      final parent = data['parent'];
-      if (kind == null || title is! String || _items.containsKey(id)) return;
-      _items[id] = Item(
-        id: id,
-        kind: kind,
-        title: title,
-        createdAt: event.at,
-        order: _created++,
-        parentId: parent is String && _items.containsKey(parent)
-            ? parent
-            : null,
-        schedule: Schedule.fromJson(data['schedule']),
-      );
-      _history[id] = [event];
-      return;
+    if (item.parentId != next.parentId) {
+      _children[item.parentId]!.remove(item);
+      (_children[next.parentId] ??= []).add(item);
     }
-
-    final item = _items[id];
-    if (item == null) return;
-    switch (event.type) {
-      case EventType.rename:
-        final title = data['title'];
-        if (title is! String) return;
-        item.title = title;
-      case EventType.move:
-        final parent = data['parent'];
-        if (parent is String &&
-            (!_items.containsKey(parent) || isSameOrInside(parent, id))) {
-          return;
-        }
-        item.parentId = parent is String ? parent : null;
-      case EventType.schedule:
-        item.schedule = Schedule.fromJson(data['schedule']);
-      case EventType.complete:
-        item.completedAt = event.at;
-      case EventType.reopen:
-        item.completedAt = null;
-      case EventType.note:
-        final text = data['text'];
-        if (text is! String) return;
-        item.note = text;
-      case EventType.delete:
-        item.deletedAt = event.at;
-      case EventType.restore:
-        item.deletedAt = null;
-      default:
-        return; // An event type from a newer version: ignore it.
-    }
-    item.updatedAt = event.at;
-    _history[id]!.add(event);
+    item.takeStateOf(next);
   }
 }

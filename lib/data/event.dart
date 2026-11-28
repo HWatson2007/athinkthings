@@ -1,7 +1,7 @@
 import 'dart:convert';
 import 'dart:math';
 
-/// Event types. Every user operation is one event in the journal.
+/// Event types. Every operation on an item is one event.
 abstract final class EventType {
   static const create = 'item.create';
   static const rename = 'item.rename';
@@ -12,6 +12,8 @@ abstract final class EventType {
   static const complete = 'task.complete';
   static const reopen = 'task.reopen';
   static const note = 'note.update';
+
+  /// Only found in journals of earlier versions; settings have no history now.
   static const setting = 'settings.change';
 }
 
@@ -45,17 +47,7 @@ class LogEvent {
       _random.nextInt(256).toRadixString(16).padLeft(2, '0'),
   ].join();
 
-  String encode() => jsonEncode({
-    'v': 1,
-    'id': id,
-    'at': at.toUtc().toIso8601String(),
-    'tz': zone,
-    'type': type,
-    if (itemId != null) 'item': itemId,
-    if (data.isNotEmpty) 'data': data,
-  });
-
-  /// Returns null for a line that cannot be understood.
+  /// Reads a line of an old journal; null if it cannot be understood.
   static LogEvent? tryDecode(String line) {
     final Object? json;
     try {

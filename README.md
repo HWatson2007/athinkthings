@@ -5,6 +5,8 @@ A schedule manager for the Linux desktop, written in Flutter (Dart). All data st
 ## Running
 
 You need Flutter 3.50 or later and the Linux desktop toolchain (`flutter doctor` checks both).
+The first build also downloads a prebuilt SQLite library, published with the releases of the
+[`sqlite3`](https://pub.dev/packages/sqlite3) package, and ships it with the app.
 
 ```bash
 flutter run -d linux
@@ -69,25 +71,40 @@ has a line diff and can be restored. Restoring creates a new revision and keeps 
 
 ## Time and time zones
 
-- Every operation records when it happened (UTC) and the time zone in use.
+- Every operation on a task or folder records when it happened (UTC) and the time zone in use.
 - A **timed entry** is a fixed instant. Changing time zone converts its time, and possibly its date.
 - An **all-day entry** is only a date and does not move between time zones.
 - Zone rules are read from the system's `/usr/share/zoneinfo` and update with the system.
 
 ## Data
 
-The default location is `~/.local/share/athinkthings/journal.jsonl` (following `XDG_DATA_HOME`).
-The `ATHINKTHINGS_DATA_DIR` environment variable overrides the directory.
+Data is kept in a SQLite database, `~/.local/share/athinkthings/athinkthings.db` by default
+(following `XDG_DATA_HOME`). The `ATHINKTHINGS_DATA_DIR` environment variable overrides the
+directory.
 
-Each line of the file records one operation. The file is only appended to, never rewritten, and the
-current state is derived from all the records. To back up, copy the file. Only one instance can open
-the same data at a time.
+| Table | Contents |
+| --- | --- |
+| `items` | each task and folder as it is now; read at startup |
+| `events` | one row for each operation, only appended to; read when an item is opened |
+| `settings` | the theme and time zone, current values only |
+
+An operation and the change it makes are written in one transaction. To back up, close the app and
+copy the directory. Only one instance can open the same data at a time.
+
+### Upgrading from `journal.jsonl`
+
+Earlier versions kept their data in `journal.jsonl`. It is imported when the app first starts
+without a database, and then renamed to `journal.jsonl.bak`. Of the old theme and time zone changes
+only the latest value is imported.
+
+Earlier versions cannot read the database, so replace any installed copy: one started afterwards
+shows no data.
 
 ## Layout
 
 ```
 lib/core/   dates, time zones, time parsing, line diff (no UI)
-lib/data/   events, the journal file, application state (Store)
+lib/data/   events, the database, journal import, application state (Store)
 lib/ui/     the interface
 test/       unit and widget tests
 packaging/  icon, menu entry and the Debian package script

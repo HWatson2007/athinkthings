@@ -59,7 +59,7 @@ class Timed extends Schedule {
   int get hashCode => Object.hash(instant, zone);
 }
 
-/// Current state of a folder or task, derived from the journal.
+/// Current state of a folder or task.
 class Item {
   Item({
     required this.id,
@@ -85,6 +85,22 @@ class Item {
   DateTime updatedAt;
   DateTime? completedAt;
   DateTime? deletedAt;
+
+  /// A separate item in the same state.
+  Item copy() =>
+      Item(id: id, kind: kind, title: title, createdAt: createdAt, order: order)
+        ..takeStateOf(this);
+
+  /// Takes over everything that can change from [other], a version of this item.
+  void takeStateOf(Item other) {
+    title = other.title;
+    parentId = other.parentId;
+    schedule = other.schedule;
+    note = other.note;
+    updatedAt = other.updatedAt;
+    completedAt = other.completedAt;
+    deletedAt = other.deletedAt;
+  }
 
   bool get isFolder => kind == ItemKind.folder;
   bool get isDone => completedAt != null;

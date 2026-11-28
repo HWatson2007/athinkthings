@@ -22,7 +22,7 @@ void appTest(String description, WidgetTesterCallback body) => testWidgets(
 );
 
 void main() {
-  late MemorySink sink;
+  late TestStorage storage;
   late FakeClock clock;
   late Store store;
   final today = CivilDate(2026, 11, 27);
@@ -30,10 +30,10 @@ void main() {
   setUpAll(loadFonts);
 
   setUp(() {
-    sink = MemorySink();
+    storage = TestStorage();
     // 2026-11-27 10:00 in Shanghai.
     clock = FakeClock(DateTime.utc(2026, 11, 27, 2));
-    store = makeStore(sink, clock);
+    store = makeStore(storage, clock);
   });
 
   Future<void> submit(WidgetTester tester, Finder field, String text) async {
@@ -157,7 +157,7 @@ void main() {
     await tester.tap(find.text('Alpha'));
     await tester.pumpAndSettle();
     await tester.enterText(note, 'keep me');
-    sink.failing = true;
+    storage.failing = true;
     await shortcut(tester, LogicalKeyboardKey.digit2);
 
     expect(find.textContaining('Could not save'), findsOneWidget);
@@ -165,7 +165,7 @@ void main() {
     expect(quickAdd, findsOneWidget);
     expect(await tester.binding.handleRequestAppExit(), AppExitResponse.cancel);
 
-    sink.failing = false;
+    storage.failing = false;
     await shortcut(tester, LogicalKeyboardKey.digit2);
     expect(task('Alpha').note, 'keep me');
   });
@@ -193,9 +193,9 @@ void main() {
     );
 
     // Unrecognised input reverts and logs nothing.
-    final count = sink.events.length;
+    final count = storage.events.length;
     await submit(tester, time, 'noon');
-    expect(sink.events, hasLength(count));
+    expect(storage.events, hasLength(count));
     expect(
       find.descendant(of: time, matching: find.text('14:30')),
       findsOneWidget,
@@ -263,7 +263,7 @@ void main() {
     await tester.tap(find.text('Restore'));
     await tester.pumpAndSettle();
     expect(store.isVisible(folder), isTrue);
-    expect(sink.events.map((e) => e.type), contains(EventType.restore));
+    expect(storage.events.map((e) => e.type), contains(EventType.restore));
   });
 
   appTest('directory: drag a task into a folder', (tester) async {
@@ -292,7 +292,7 @@ void main() {
     await pumpApp(tester, store);
     await tester.tap(find.text('Alpha'));
     await tester.pumpAndSettle();
-    final count = sink.events.length;
+    final count = storage.events.length;
     final time = find.byKey(const ValueKey('detail-time'));
     final field = find.descendant(of: time, matching: find.byType(TextField));
 
@@ -304,11 +304,11 @@ void main() {
     await tester.tap(field);
     await tester.enterText(field, '1');
     await window(AppLifecycleState.inactive);
-    expect(sink.events, hasLength(count));
+    expect(storage.events, hasLength(count));
     await window(AppLifecycleState.resumed);
     await submit(tester, field, '15:00');
     expect(store.agenda(today).single.minutes, 15 * 60);
-    expect(sink.events, hasLength(count + 1));
+    expect(storage.events, hasLength(count + 1));
 
     // Notes are the exception: leaving the window saves a revision.
     await tester.tap(note);

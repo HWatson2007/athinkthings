@@ -3,7 +3,7 @@ import 'dart:io';
 import 'package:material_ui/material_ui.dart';
 
 import 'core/timezone.dart';
-import 'data/journal.dart';
+import 'data/open_data.dart';
 import 'data/store.dart';
 import 'ui/app.dart';
 import 'ui/fonts.dart';
@@ -22,34 +22,27 @@ String dataDirectory(Map<String, String> environment) {
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await loadUiFonts();
-  final path = '${dataDirectory(Platform.environment)}/journal.jsonl';
+  final directory = dataDirectory(Platform.environment);
+  final zones = ZoneDatabase();
 
-  final Journal journal;
+  final OpenData data;
+  final Store store;
   try {
-    journal = Journal.open(path);
-  } on JournalLocked {
+    data = OpenData.open(directory);
+    store = Store(
+      storage: data.storage,
+      zones: zones,
+      systemZoneName: zones.systemZoneName(),
+    );
+  } on DataLocked {
     runApp(const _StartupError('aThinkThings is already running.'));
     return;
-  } on FileSystemException catch (error) {
-    runApp(_StartupError('Could not open the data file $path\n$error'));
+  } on Exception catch (error) {
+    runApp(_StartupError('Could not open the data in $directory\n$error'));
     return;
   }
 
-  final zones = ZoneDatabase();
-  final store = Store(
-    sink: journal,
-    history: journal.events,
-    zones: zones,
-    systemZoneName: zones.systemZoneName(),
-  );
-  runApp(
-    AThinkThingsApp(
-      store: store,
-      warning: journal.damagedLines == 0
-          ? null
-          : 'Unreadable lines skipped in the data file: ${journal.damagedLines}. They are still in $path.',
-    ),
-  );
+  runApp(AThinkThingsApp(store: store, warning: data.notice));
 }
 
 class _StartupError extends StatelessWidget {

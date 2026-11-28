@@ -52,7 +52,7 @@ Depends: $libraries, tzdata
 Recommends: fonts-ubuntu, fonts-noto-cjk
 Description: Schedule manager with a day view and a folder hierarchy
  aThinkThings shows the schedule of a day and keeps tasks in folders.
- Every operation is recorded with its time, and notes keep every revision.
+ Changes to tasks and folders are recorded, and notes keep every revision.
  All data stays on this machine.
 CONTROL
 

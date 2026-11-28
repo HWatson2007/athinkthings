@@ -2,22 +2,43 @@ import 'dart:io';
 
 import 'package:athinkthings/core/timezone.dart';
 import 'package:athinkthings/data/event.dart';
-import 'package:athinkthings/data/journal.dart';
+import 'package:athinkthings/data/item.dart';
+import 'package:athinkthings/data/sqlite_storage.dart';
+import 'package:athinkthings/data/storage.dart';
 import 'package:athinkthings/data/store.dart';
 import 'package:athinkthings/ui/app.dart';
 import 'package:athinkthings/ui/fonts.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-class MemorySink implements EventSink {
+/// A database in memory that notes the operations written and can be made to fail.
+class TestStorage implements Storage {
+  final _database = SqliteStorage.memory();
   final events = <LogEvent>[];
   bool failing = false;
 
+  void _check() {
+    if (failing) throw StorageException('disk full');
+  }
+
   @override
-  void append(LogEvent event) {
-    if (failing) throw const FileSystemException('disk full');
+  Snapshot load() => _database.load();
+
+  @override
+  void save(LogEvent event, Item item) {
+    _check();
+    _database.save(event, item);
     events.add(event);
   }
+
+  @override
+  void saveSetting(String key, String? value) {
+    _check();
+    _database.saveSetting(key, value);
+  }
+
+  @override
+  List<LogEvent> historyOf(String itemId) => _database.historyOf(itemId);
 }
 
 /// A clock that can be moved by hand.
@@ -54,11 +75,11 @@ Future<void> loadFonts() async {
 }
 
 Store makeStore(
-  MemorySink sink,
+  TestStorage storage,
   FakeClock clock, {
   String zone = 'Asia/Shanghai',
 }) => Store(
-  sink: sink,
+  storage: storage,
   zones: ZoneDatabase(),
   systemZoneName: zone,
   clock: clock.call,
