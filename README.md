@@ -93,7 +93,7 @@ copy the directory. Only one instance can open the same data at a time.
 
 ### Upgrading from `journal.jsonl`
 
-Earlier versions kept their data in `journal.jsonl`. It is imported when the app first starts
+Versions before 0.4.0 kept their data in `journal.jsonl`. It is imported when the app first starts
 without a database, and then renamed to `journal.jsonl.bak`. Of the old theme and time zone changes
 only the latest value is imported.
 
