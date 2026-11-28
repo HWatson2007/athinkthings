@@ -1,7 +1,7 @@
 name: athinkthings
 description: "aThinkThings: a local schedule manager for Linux with a day view and a folder-like directory."
 publish_to: "none"
-version: 0.4.0
+version: 0.4.1
 
 environment:
   sdk: ^3.14.0

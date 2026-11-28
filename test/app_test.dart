@@ -402,10 +402,21 @@ void main() {
     await tester.enterText(note, 'half typed');
 
     DetailPanel panel() => tester.widget(find.byType(DetailPanel));
+    // Only a panel floating over the list blurs what is behind it.
+    bool blurs() => tester
+        .widget<BackdropFilter>(
+          find.descendant(
+            of: find.byType(DetailPanel),
+            matching: find.byType(BackdropFilter),
+          ),
+        )
+        .enabled;
     expect(panel().floating, isFalse);
+    expect(blurs(), isFalse);
     tester.view.physicalSize = const Size(1000, 700);
     await tester.pumpAndSettle();
     expect(panel().floating, isTrue);
+    expect(blurs(), isTrue);
 
     expect(tester.widget<TextField>(note).controller!.text, 'half typed');
     expect(tester.widget<TextField>(note).focusNode!.hasFocus, isTrue);

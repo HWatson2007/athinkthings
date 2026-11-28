@@ -78,6 +78,7 @@ class Glass extends StatelessWidget {
     this.color,
     this.shadow,
     this.blur = false,
+    this.blurEnabled = true,
     this.width,
     this.height,
     this.constraints,
@@ -94,6 +95,10 @@ class Glass extends StatelessWidget {
   /// Blurs what is behind. This must not change while the widget is alive: it
   /// changes the tree, which would reset the state of everything below.
   final bool blur;
+
+  /// Switches the blur of a [blur] surface off while there is nothing behind it
+  /// worth blurring. Unlike [blur], this may change at any time.
+  final bool blurEnabled;
 
   final double? width;
   final double? height;
@@ -119,6 +124,7 @@ class Glass extends StatelessWidget {
       surface = ClipPath(
         clipper: ShapeBorderClipper(shape: shape),
         child: BackdropFilter(
+          enabled: blurEnabled,
           filter: ImageFilter.blur(sigmaX: 30, sigmaY: 30),
           child: surface,
         ),

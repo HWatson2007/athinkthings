@@ -43,6 +43,11 @@ To uninstall, run `sudo apt remove athinkthings`. Your data is left in place.
 The UI uses Ubuntu Sans (shipped with Ubuntu) and falls back to the system default font when it is
 not installed.
 
+## Rendering
+
+The app turns off Impeller, Flutter's default renderer, and draws with Skia to use less GPU memory.
+The switch is in `linux/runner/my_application.cc`.
+
 ## Features
 
 **Schedule** shows one day, split into all-day entries and a timeline. Type into the box at the top

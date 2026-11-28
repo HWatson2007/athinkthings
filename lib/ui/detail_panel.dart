@@ -37,8 +37,10 @@ class DetailPanel extends StatelessWidget {
         shape: squircle(40),
         color: floating ? p.float : p.sheet,
         shadow: floating ? p.shadow : null,
-        // Always on: switching it would rebuild the panel and drop unsaved text.
+        // Beside the list only the smooth backdrop is behind, where a blur shows
+        // nothing but still takes GPU memory.
         blur: true,
+        blurEnabled: floating,
         width: width,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
