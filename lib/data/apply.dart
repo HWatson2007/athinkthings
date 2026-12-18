@@ -62,6 +62,26 @@ Item? applyEvent(Map<String, Item> items, LogEvent event) {
   return item..updatedAt = event.at;
 }
 
+/// The order in which every device applies operations: by time, and by id when
+/// the times are equal, so that a tie is settled the same way everywhere.
+int compareEvents(LogEvent a, LogEvent b) {
+  final byTime = a.at.compareTo(b.at);
+  return byTime != 0 ? byTime : a.id.compareTo(b.id);
+}
+
+/// The items after applying all of [events] from nothing, in the order of
+/// [compareEvents]. An event that does not apply when its turn comes, such as a
+/// move that would now make a folder contain itself because of a move made on
+/// another device, is skipped, and it is skipped the same way on every device.
+Map<String, Item> replay(Iterable<LogEvent> events) {
+  final items = <String, Item>{};
+  for (final event in events.toList()..sort(compareEvents)) {
+    final next = applyEvent(items, event);
+    if (next != null) items[next.id] = next;
+  }
+  return items;
+}
+
 /// Whether [folderId] is [id] itself or lies inside it.
 bool isSameOrInside(Map<String, Item> items, String? folderId, String id) {
   for (var node = items[folderId]; node != null; node = items[node.parentId]) {

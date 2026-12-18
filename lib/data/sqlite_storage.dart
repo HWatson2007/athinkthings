@@ -2,14 +2,16 @@ import 'dart:convert';
 
 import 'package:sqlite3/sqlite3.dart';
 
+import 'apply.dart';
 import 'event.dart';
 import 'item.dart';
 import 'storage.dart';
 
-const _schemaVersion = 1;
+const _schemaVersion = 2;
 
-/// `events` has one row for each operation on an item and is only appended to.
-/// `items` holds each item as it is now, so starting up does not replay history.
+/// `events` has one row for each operation on an item and is only appended to; an
+/// operation is held once, whatever its source. `items` holds each item as it is
+/// now, so starting up does not replay history.
 const _schema = [
   '''
   CREATE TABLE items(
@@ -38,7 +40,20 @@ const _schema = [
   ) STRICT
   ''',
   'CREATE INDEX events_by_item ON events(item_id, seq)',
+  'CREATE UNIQUE INDEX events_by_id ON events(id)',
   'CREATE TABLE settings(key TEXT PRIMARY KEY, value TEXT NOT NULL) STRICT',
+];
+
+/// The statements that bring a database of version n to version n + 1, at index
+/// n - 1.
+const _upgrades = [
+  [
+    // Version 2: an operation can be held only once, so that taking in the
+    // operations of another device can be repeated. Ids are random, so a repeat
+    // is the same operation and the first copy is kept.
+    'DELETE FROM events WHERE seq NOT IN (SELECT min(seq) FROM events GROUP BY id)',
+    'CREATE UNIQUE INDEX events_by_id ON events(id)',
+  ],
 ];
 
 /// The data in one SQLite database.
@@ -69,6 +84,13 @@ class SqliteStorage implements Storage {
           _schema.forEach(db.execute);
           db.userVersion = _schemaVersion;
         });
+      } else if (version < _schemaVersion) {
+        storage._transaction(() {
+          for (final step in _upgrades.skip(version - 1)) {
+            step.forEach(db.execute);
+          }
+          db.userVersion = _schemaVersion;
+        });
       }
       return storage;
     } catch (_) {
@@ -81,6 +103,11 @@ class SqliteStorage implements Storage {
 
   late final _insertEvent = _db.prepare(
     'INSERT INTO events(id, at, zone, type, item_id, data) '
+    'VALUES (?, ?, ?, ?, ?, ?)',
+  );
+
+  late final _mergeEvent = _db.prepare(
+    'INSERT OR IGNORE INTO events(id, at, zone, type, item_id, data) '
     'VALUES (?, ?, ?, ?, ?, ?)',
   );
 
@@ -101,8 +128,19 @@ class SqliteStorage implements Storage {
         for (final row in _db.select('SELECT key, value FROM settings'))
           row['key'] as String: row['value'] as String,
       },
+      lastEventAt: _lastEventAt(),
     ),
   );
+
+  /// Compared as times: the text of a time is not always the same length.
+  DateTime? _lastEventAt() {
+    DateTime? last;
+    for (final row in _db.select('SELECT at FROM events')) {
+      final at = DateTime.parse(row['at'] as String);
+      if (last == null || at.isAfter(last)) last = at;
+    }
+    return last;
+  }
 
   @override
   void save(LogEvent event, Item item) => _transaction(() {
@@ -123,23 +161,43 @@ class SqliteStorage implements Storage {
   });
 
   @override
+  int merge(Iterable<LogEvent> events) => _transaction(() {
+    var added = 0;
+    for (final event in events) {
+      if (event.itemId == null) continue;
+      _mergeEvent.execute(_eventRow(event));
+      added += _db.updatedRows;
+    }
+    if (added > 0) {
+      final items = replay(_events('SELECT * FROM events'));
+      _db.execute('DELETE FROM items');
+      for (final item in items.values) {
+        _putItem.execute(_itemRow(item));
+      }
+    }
+    return added;
+  });
+
+  /// Arrival order differs between devices, so the history is in the order
+  /// operations are applied in, not the order they were written here.
+  @override
   List<LogEvent> historyOf(String itemId) => _guard(
-    () => [
-      for (final row in _db.select(
-        'SELECT id, at, zone, type, data FROM events '
-        'WHERE item_id = ? ORDER BY seq',
-        [itemId],
-      ))
-        LogEvent(
-          id: row['id'] as String,
-          at: DateTime.parse(row['at'] as String),
-          zone: row['zone'] as String,
-          type: row['type'] as String,
-          itemId: itemId,
-          data: jsonDecode(row['data'] as String) as Map<String, Object?>,
-        ),
-    ],
+    () =>
+        _events('SELECT * FROM events WHERE item_id = ?', [itemId])
+          ..sort(compareEvents),
   );
+
+  List<LogEvent> _events(String sql, [List<Object?> parameters = const []]) => [
+    for (final row in _db.select(sql, parameters))
+      LogEvent(
+        id: row['id'] as String,
+        at: DateTime.parse(row['at'] as String),
+        zone: row['zone'] as String,
+        type: row['type'] as String,
+        itemId: row['item_id'] as String,
+        data: jsonDecode(row['data'] as String) as Map<String, Object?>,
+      ),
+  ];
 
   /// Fills a new database in a single transaction.
   void fill({
@@ -180,15 +238,17 @@ class SqliteStorage implements Storage {
 
   void close() {
     _insertEvent.close();
+    _mergeEvent.close();
     _putItem.close();
     _db.close();
   }
 
-  void _transaction(void Function() body) => _guard(() {
+  T _transaction<T>(T Function() body) => _guard(() {
     _db.execute('BEGIN IMMEDIATE');
     try {
-      body();
+      final result = body();
       _db.execute('COMMIT');
+      return result;
     } finally {
       if (!_db.autocommit) _db.execute('ROLLBACK');
     }

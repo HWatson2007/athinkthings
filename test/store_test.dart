@@ -84,6 +84,7 @@ void main() {
   test('records when each operation happened and reloads the same state', () {
     var store = open();
     final folder = store.create(ItemKind.folder, 'Work')!;
+    now = DateTime.utc(2026, 11, 27, 1, 30);
     final task = store.create(
       ItemKind.task,
       'Weekly report',
@@ -98,7 +99,7 @@ void main() {
 
     store = reopen();
     final loaded = store.item(task.id)!;
-    expect(loaded.createdAt, DateTime.utc(2026, 11, 27, 1));
+    expect(loaded.createdAt, DateTime.utc(2026, 11, 27, 1, 30));
     expect(loaded.completedAt, DateTime.utc(2026, 11, 27, 2));
     expect(loaded.updatedAt, DateTime.utc(2026, 11, 27, 4));
     expect(loaded.note, 'second');

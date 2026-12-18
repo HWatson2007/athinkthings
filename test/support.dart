@@ -38,6 +38,12 @@ class TestStorage implements Storage {
   }
 
   @override
+  int merge(Iterable<LogEvent> events) {
+    _check();
+    return _database.merge(events);
+  }
+
+  @override
   List<LogEvent> historyOf(String itemId) => _database.historyOf(itemId);
 }
 

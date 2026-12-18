@@ -25,6 +25,7 @@ class Store extends ChangeNotifier {
   }) : _clock = clock ?? DateTime.now {
     final snapshot = _storage.load();
     snapshot.items.forEach(_put);
+    _lastEventAt = snapshot.lastEventAt;
     _zoneSetting = snapshot.settings[SettingKey.timezone];
     _theme =
         ThemeSetting.values.asNameMap()[snapshot.settings[SettingKey.theme]] ??
@@ -43,6 +44,9 @@ class Store extends ChangeNotifier {
 
   /// The history read last, so that rebuilding a screen does not query again.
   ({String id, List<LogEvent> events})? _recent;
+
+  /// When the latest operation known here happened, whichever device made it.
+  DateTime? _lastEventAt;
   String? _zoneSetting;
   ThemeSetting _theme = ThemeSetting.system;
   String? _error;
@@ -294,6 +298,26 @@ class Store extends ChangeNotifier {
     return true;
   }
 
+  /// Takes in operations made on another device and applies them. Returns how
+  /// many were new; 0 also when the write failed, as [error] then says.
+  int merge(Iterable<LogEvent> events) {
+    var added = 0;
+    Snapshot? snapshot;
+    final written = _write(() {
+      added = _storage.merge(events);
+      if (added > 0) snapshot = _storage.load();
+    });
+    if (!written || snapshot == null) return 0;
+    // The order of items can change, so they are rebuilt, not updated in place.
+    _items.clear();
+    _children.clear();
+    snapshot!.items.forEach(_put);
+    _lastEventAt = snapshot!.lastEventAt;
+    _recent = null;
+    notifyListeners();
+    return added;
+  }
+
   // ───────────────────────── Internals
 
   bool _record(
@@ -301,9 +325,17 @@ class Store extends ChangeNotifier {
     String itemId, [
     Map<String, Object?> data = const {},
   ]) {
+    // Later than every operation known here, even when this clock is behind
+    // that of the device which made it: an operation made after seeing another
+    // must be applied after it, and an equal time would leave that to chance.
+    var at = now;
+    final last = _lastEventAt;
+    if (last != null && !at.isAfter(last)) {
+      at = last.add(const Duration(microseconds: 1));
+    }
     final event = LogEvent(
       id: LogEvent.newId(),
-      at: now,
+      at: at,
       zone: zone.name,
       type: type,
       itemId: itemId,
@@ -312,6 +344,7 @@ class Store extends ChangeNotifier {
     final next = rules.applyEvent(_items, event);
     if (next == null || !_write(() => _storage.save(event, next))) return false;
     _put(next);
+    _lastEventAt = at;
     if (_recent?.id == itemId) _recent = null;
     notifyListeners();
     return true;
