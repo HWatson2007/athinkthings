@@ -46,3 +46,8 @@ app.*.map.json
 
 # Widget Preview related
 .widget_preview/
+
+# The sync server
+/server/node_modules/
+/server/.wrangler/
+/server/.dev.vars

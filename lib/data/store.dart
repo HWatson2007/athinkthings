@@ -298,16 +298,17 @@ class Store extends ChangeNotifier {
     return true;
   }
 
-  /// Takes in operations made on another device and applies them. Returns how
-  /// many were new; 0 also when the write failed, as [error] then says.
-  int merge(Iterable<LogEvent> events) {
+  /// Takes in operations held by the sync server and applies them. Returns how
+  /// many were new, or null when the write failed, as [error] then says.
+  int? merge(Iterable<LogEvent> events) {
     var added = 0;
     Snapshot? snapshot;
     final written = _write(() {
       added = _storage.merge(events);
       if (added > 0) snapshot = _storage.load();
     });
-    if (!written || snapshot == null) return 0;
+    if (!written) return null;
+    if (snapshot == null) return 0;
     // The order of items can change, so they are rebuilt, not updated in place.
     _items.clear();
     _children.clear();

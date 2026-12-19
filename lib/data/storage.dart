@@ -13,6 +13,13 @@ typedef Snapshot = ({
 abstract final class SettingKey {
   static const timezone = 'timezone';
   static const theme = 'theme';
+
+  /// Where this device syncs to; missing means it does not.
+  static const syncUrl = 'sync.url';
+  static const syncToken = 'sync.token';
+
+  /// The last position read from the server, as a number in text.
+  static const syncCursor = 'sync.cursor';
 }
 
 /// The data could not be read or written.
@@ -37,10 +44,26 @@ abstract interface class Storage {
   /// Replaces a setting; null removes it. Settings have no history.
   void saveSetting(String key, String? value);
 
-  /// Takes in operations made on another device. Those already held (same id)
-  /// are ignored, so this can be repeated safely. If any is new, the items are
-  /// rebuilt from all the operations. Returns how many were new.
+  /// Takes in operations held by the sync server, so they are not sent back to
+  /// it. Those already held (same id) are ignored, so this can be repeated
+  /// safely. If any is new, the items are rebuilt from all the operations.
+  /// Returns how many were new.
   int merge(Iterable<LogEvent> events);
+
+  /// Operations that the sync server is not known to have, oldest first.
+  List<LogEvent> unpushed(int limit);
+
+  int unpushedCount();
+
+  /// Notes that the sync server has these operations.
+  void markPushed(Iterable<String> ids);
+
+  /// Notes that the sync server has none of the operations, for when the
+  /// server is another one.
+  void forgetPushed();
+
+  /// The value of a setting, or null.
+  String? setting(String key);
 
   /// Every operation on an item, oldest first.
   List<LogEvent> historyOf(String itemId);

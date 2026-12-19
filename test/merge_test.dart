@@ -4,52 +4,10 @@ import 'dart:math';
 import 'package:athinkthings/data/event.dart';
 import 'package:athinkthings/data/item.dart';
 import 'package:athinkthings/data/sqlite_storage.dart';
-import 'package:athinkthings/data/store.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqlite3/sqlite3.dart';
 
 import 'support.dart';
-
-/// One device: its own database and its own clock.
-class Device {
-  Device(DateTime start) : clock = FakeClock(start), storage = TestStorage() {
-    store = makeStore(storage, clock);
-  }
-
-  final FakeClock clock;
-  final TestStorage storage;
-  late final Store store;
-
-  /// The operations made on this device, as it would send them.
-  List<LogEvent> get made => storage.events;
-
-  /// Moves the clock to [hour]:[minute] on the day of the tests.
-  void at(int hour, [int minute = 0]) =>
-      clock.now = DateTime.utc(2026, 11, 27, hour, minute);
-}
-
-String fields(Item i) => [
-  i.id,
-  i.kind.name,
-  i.order,
-  i.parentId,
-  i.title,
-  i.note,
-  i.completedAt,
-  i.deletedAt,
-  i.updatedAt,
-  i.schedule?.toJson(),
-].join('|');
-
-/// Every item as the database holds it. Also checks that what the app holds in
-/// memory is the same, since that is what the user sees.
-String describe(Device device) {
-  final rows = device.storage.load().items;
-  for (final row in rows) {
-    expect(fields(device.store.item(row.id)!), fields(row));
-  }
-  return rows.map(fields).join('\n');
-}
 
 /// Both devices take in what the other made.
 void exchange(Device a, Device b) {
@@ -272,6 +230,35 @@ void main() {
     expect(a.storage.load().items, isEmpty);
   });
 
+  group('what the sync server is known to have', () {
+    test(
+      'is told by marking, and operations from the server need no sending',
+      () {
+        a.store.create(ItemKind.task, 'One');
+        a.store.create(ItemKind.task, 'Two');
+        final ids = a.made.map((e) => e.id).toList();
+
+        expect(a.storage.unpushedCount(), 2);
+        // Oldest first, and no more than asked for.
+        expect(a.storage.unpushed(1).map((e) => e.id), [ids[0]]);
+        expect(a.storage.unpushed(10).map((e) => e.id), ids);
+
+        a.storage.markPushed([ids[0]]);
+        expect(a.storage.unpushed(10).map((e) => e.id), [ids[1]]);
+
+        b.store.merge(a.made);
+        expect(b.storage.unpushedCount(), 0);
+      },
+    );
+
+    test('an operation of this device that comes back is marked too', () {
+      a.store.create(ItemKind.task, 'One');
+      expect(a.storage.unpushedCount(), 1);
+      a.store.merge(a.made);
+      expect(a.storage.unpushedCount(), 0);
+    });
+  });
+
   group('upgrading a version 1 database', () {
     late Directory dir;
     setUp(() => dir = Directory.systemTemp.createTempSync('att_merge'));
@@ -315,6 +302,8 @@ void main() {
       expect(loaded.items.single.title, 'Report');
       expect(loaded.lastEventAt, DateTime.utc(2026, 11, 27, 1));
       expect(storage.historyOf('t1'), hasLength(1));
+      // Nothing made before is known to be on the server.
+      expect(storage.unpushedCount(), 1);
       // The same operation again is recognised.
       expect(
         storage.merge([
@@ -329,10 +318,11 @@ void main() {
         ]),
         0,
       );
+      expect(storage.unpushedCount(), 0);
 
       final check = sqlite3.open(path);
       addTearDown(check.close);
-      expect(check.userVersion, 2);
+      expect(check.userVersion, 3);
     });
   });
 }

@@ -6,6 +6,7 @@ import 'package:athinkthings/data/item.dart';
 import 'package:athinkthings/data/sqlite_storage.dart';
 import 'package:athinkthings/data/storage.dart';
 import 'package:athinkthings/data/store.dart';
+import 'package:athinkthings/data/sync.dart';
 import 'package:athinkthings/ui/app.dart';
 import 'package:athinkthings/ui/fonts.dart';
 import 'package:flutter/services.dart';
@@ -42,6 +43,27 @@ class TestStorage implements Storage {
     _check();
     return _database.merge(events);
   }
+
+  @override
+  List<LogEvent> unpushed(int limit) => _database.unpushed(limit);
+
+  @override
+  int unpushedCount() => _database.unpushedCount();
+
+  @override
+  void markPushed(Iterable<String> ids) {
+    _check();
+    _database.markPushed(ids);
+  }
+
+  @override
+  void forgetPushed() {
+    _check();
+    _database.forgetPushed();
+  }
+
+  @override
+  String? setting(String key) => _database.setting(key);
 
   @override
   List<LogEvent> historyOf(String itemId) => _database.historyOf(itemId);
@@ -95,10 +117,52 @@ Future<void> pumpApp(
   WidgetTester tester,
   Store store, {
   Size size = const Size(1280, 800),
+  SyncService? sync,
 }) async {
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
-  await tester.pumpWidget(AThinkThingsApp(store: store));
+  await tester.pumpWidget(AThinkThingsApp(store: store, sync: sync));
   await tester.pumpAndSettle();
+}
+
+/// One device: its own database and its own clock.
+class Device {
+  Device(DateTime start) : clock = FakeClock(start), storage = TestStorage() {
+    store = makeStore(storage, clock);
+  }
+
+  final FakeClock clock;
+  final TestStorage storage;
+  late final Store store;
+
+  /// The operations made on this device, as it would send them.
+  List<LogEvent> get made => storage.events;
+
+  /// Moves the clock to [hour]:[minute] on the day of the tests.
+  void at(int hour, [int minute = 0]) =>
+      clock.now = DateTime.utc(2026, 11, 27, hour, minute);
+}
+
+String fields(Item i) => [
+  i.id,
+  i.kind.name,
+  i.order,
+  i.parentId,
+  i.title,
+  i.note,
+  i.completedAt,
+  i.deletedAt,
+  i.updatedAt,
+  i.schedule?.toJson(),
+].join('|');
+
+/// Every item as the database holds it. Also checks that what the app holds in
+/// memory is the same, since that is what the user sees.
+String describe(Device device) {
+  final rows = device.storage.load().items;
+  for (final row in rows) {
+    expect(fields(device.store.item(row.id)!), fields(row));
+  }
+  return rows.map(fields).join('\n');
 }

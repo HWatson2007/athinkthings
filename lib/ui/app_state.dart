@@ -6,6 +6,7 @@ import 'package:flutter/widgets.dart';
 import '../core/civil_date.dart';
 import '../data/item.dart';
 import '../data/store.dart';
+import '../data/sync.dart';
 
 enum MainView { schedule, directory, trash }
 
@@ -137,10 +138,14 @@ class AppScope extends InheritedNotifier<Listenable> {
     required this.ui,
     required Listenable changes,
     required super.child,
+    this.sync,
   }) : super(notifier: changes);
 
   final Store store;
   final UiState ui;
+
+  /// Null where syncing is not offered.
+  final SyncService? sync;
 
   static AppScope of(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<AppScope>()!;

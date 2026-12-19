@@ -1,6 +1,6 @@
 # aThinkThings
 
-A schedule manager for the Linux desktop, written in Flutter (Dart). All data stays on your machine.
+A schedule manager for the Linux desktop, written in Flutter (Dart). Data stays on your machine unless you turn on [sync](#sync).
 
 ## Running
 
@@ -90,8 +90,8 @@ directory.
 | Table | Contents |
 | --- | --- |
 | `items` | each task and folder as it is now; read at startup |
-| `events` | one row for each operation, only appended to; read when an item is opened |
-| `settings` | the theme and time zone, current values only |
+| `events` | one row for each operation, only appended to, and whether the sync server has it; read when an item is opened |
+| `settings` | the theme and time zone, and the sync server and token; current values only |
 
 An operation and the change it makes are written in one transaction. To back up, close the app and
 copy the directory. Only one instance can open the same data at a time.
@@ -105,18 +105,85 @@ only the latest value is imported.
 Earlier versions cannot read the database, so replace any installed copy: one started afterwards
 shows no data.
 
+## Sync
+
+Optional. Each device keeps its own database and works without a connection. With sync on,
+devices exchange their operations (the rows of `events`) through a small server, and end up with
+the same data. The server is one you run yourself; it is in `server/`.
+
+**How devices agree.** Every operation has a unique id and a time. A device sends the operations
+the server does not have, asks for those it does not have, and rebuilds its items by applying all
+of them in order of time (equal times by id). The same operations in any order give the same
+items, so a device can be offline for as long as it likes.
+
+- If two devices change the same thing, the later change wins. For a note the other revision
+  stays in its history and can be restored.
+- A new operation is stamped later than every operation the device has seen, so a slow clock
+  cannot make a change apply before what it was based on.
+- A move that would put a folder inside itself, because of a move made on another device, is
+  skipped on every device.
+- The theme and time zone are not synced; each device keeps its own.
+
+**Setting up the server.** It is a Cloudflare Worker with a D1 database, which fits the free
+plan. You need a Cloudflare account and Node.js.
+
+```bash
+cd server
+npm install
+npx wrangler login
+npx wrangler d1 create athinkthings
+```
+
+Put the `database_id` it prints into `server/wrangler.jsonc`, then:
+
+```bash
+npx wrangler d1 execute athinkthings --remote --file=schema.sql
+openssl rand -hex 32
+npx wrangler secret put SYNC_TOKEN
+npx wrangler deploy
+```
+
+The random string from `openssl` is the token: paste it when asked. `deploy` prints the address
+of the server. In the app, open **Sync** at the bottom left, enter the address and the token,
+and press Turn on. Use the same address and token on every device. Without a token set the
+server refuses everything.
+
+**Good to know.**
+
+- The server holds all your text unencrypted, and the token is kept unencrypted in the local
+  database. Anyone with the token can read and write everything. If it leaks, set a new one with
+  `wrangler secret put SYNC_TOKEN` and enter it on each device.
+- Only `https` addresses are accepted, apart from `localhost` for development.
+- Operations made while the server cannot be reached are kept and sent later. The sidebar shows
+  how many are waiting, or what went wrong.
+- Pointing the app at a different server sends it everything again and reads it from the start.
+  Turning sync off keeps the data on the device.
+- One operation can carry at most 1,000,000 characters (a note revision).
+- Version 3 of the database, which holds the sync state, cannot be opened by earlier versions.
+
 ## Layout
 
 ```
 lib/core/   dates, time zones, time parsing, line diff (no UI)
-lib/data/   events, the database, journal import, application state (Store)
+lib/data/   events, the database, journal import, application state (Store), syncing
 lib/ui/     the interface
 test/       unit and widget tests
+server/     the sync server (a Cloudflare Worker) and its tests
 packaging/  icon, menu entry and the Debian package script
 ```
 
 ```bash
 flutter test
 ```
+
+The server has its own tests. They start the Worker on a local copy of D1, so nothing leaves the
+machine.
+
+```bash
+cd server && npm install && npm test
+```
+
+To run the sync test against a server, start one with `npx wrangler dev --var SYNC_TOKEN:some-long-token`
+and set `SYNC_URL` and `SYNC_TOKEN` when running `flutter test test/sync_test.dart`.
 
 The time zone test compares every zone with the output of the system `date` command.

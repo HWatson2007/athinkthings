@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../data/item.dart';
 import '../data/store.dart';
+import '../data/sync.dart';
 import 'app_state.dart';
 import 'detail_panel.dart';
 import 'directory_view.dart';
@@ -17,9 +18,17 @@ import 'trash_view.dart';
 import 'widgets.dart';
 
 class AThinkThingsApp extends StatefulWidget {
-  const AThinkThingsApp({super.key, required this.store, this.warning});
+  const AThinkThingsApp({
+    super.key,
+    required this.store,
+    this.warning,
+    this.sync,
+  });
 
   final Store store;
+
+  /// Keeps the data in step with other devices; null where that is not offered.
+  final SyncService? sync;
 
   /// A problem to report at startup.
   final String? warning;
@@ -39,7 +48,11 @@ class _AThinkThingsAppState extends State<AThinkThingsApp> {
   @override
   void initState() {
     super.initState();
-    _lifecycle = AppLifecycleListener(onExitRequested: _onExit);
+    _lifecycle = AppLifecycleListener(
+      onExitRequested: _onExit,
+      // Others may have made changes while this was out of sight.
+      onResume: () => widget.sync?.syncNow(),
+    );
     _ticker = Timer.periodic(const Duration(seconds: 5), (_) {
       final minute = widget.store.now.millisecondsSinceEpoch ~/ 60000;
       if (minute != _minute) {
@@ -49,11 +62,18 @@ class _AThinkThingsAppState extends State<AThinkThingsApp> {
     });
   }
 
-  /// Saves pending edits before the window closes. A failed write blocks it once.
+  /// Saves pending edits before the window closes, and sends them if it can
+  /// without a long wait. A failed write blocks closing once.
   Future<AppExitResponse> _onExit() async {
-    if (_ui.drafts.flush() || _exitRefused) return AppExitResponse.exit;
-    _exitRefused = true;
-    return AppExitResponse.cancel;
+    if (!_ui.drafts.flush() && !_exitRefused) {
+      _exitRefused = true;
+      return AppExitResponse.cancel;
+    }
+    await widget.sync?.syncNow().timeout(
+      const Duration(seconds: 3),
+      onTimeout: () {},
+    );
+    return AppExitResponse.exit;
   }
 
   @override
@@ -68,6 +88,7 @@ class _AThinkThingsAppState extends State<AThinkThingsApp> {
   Widget build(BuildContext context) => AppScope(
     store: widget.store,
     ui: _ui,
+    sync: widget.sync,
     changes: _changes,
     child: ListenableBuilder(
       listenable: widget.store,

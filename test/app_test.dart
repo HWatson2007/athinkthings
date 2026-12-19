@@ -1,9 +1,12 @@
+import 'dart:io';
 import 'dart:ui';
 
 import 'package:athinkthings/core/civil_date.dart';
 import 'package:athinkthings/data/event.dart';
 import 'package:athinkthings/data/item.dart';
+import 'package:athinkthings/data/storage.dart';
 import 'package:athinkthings/data/store.dart';
+import 'package:athinkthings/data/sync.dart';
 import 'package:athinkthings/ui/detail_panel.dart';
 import 'package:athinkthings/ui/widgets.dart';
 import 'package:flutter/gestures.dart';
@@ -493,5 +496,87 @@ void main() {
     await tester.tap(find.textContaining('A very very').first);
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
+  });
+
+  group('sync', () {
+    const token = 'a-token-for-the-tests-only';
+
+    SyncService makeSync() {
+      final sync = SyncService(
+        store: store,
+        storage: storage,
+        interval: const Duration(hours: 1),
+        timeout: const Duration(seconds: 2),
+      );
+      addTearDown(sync.dispose);
+      return sync;
+    }
+
+    void setUpServer(String url) {
+      storage.saveSetting(SettingKey.syncUrl, url);
+      storage.saveSetting(SettingKey.syncToken, token);
+    }
+
+    appTest('says it is not set up, and checks what is typed', (tester) async {
+      final sync = makeSync();
+      await pumpApp(tester, store, sync: sync);
+      expect(find.text('Not set up'), findsOneWidget);
+
+      await tester.tap(find.text('Not set up'));
+      await tester.pumpAndSettle();
+      expect(find.text('Server address'), findsOneWidget);
+      expect(find.text('Turn off'), findsNothing);
+
+      await tester.enterText(
+        find.byKey(const ValueKey('sync-address')),
+        'example.com',
+      );
+      await tester.enterText(find.byKey(const ValueKey('sync-token')), token);
+      await tester.tap(find.text('Turn on'));
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const ValueKey('sync-problem')), findsOneWidget);
+      expect(find.textContaining('Enter the address'), findsOneWidget);
+      expect(storage.setting(SettingKey.syncUrl), isNull);
+      expect(sync.phase, SyncPhase.off);
+    });
+
+    appTest('shows the server it is set up with, and turns it off', (
+      tester,
+    ) async {
+      setUpServer('https://sync.example.com');
+      final sync = makeSync();
+      await pumpApp(tester, store, sync: sync);
+      expect(find.text('Synced'), findsOneWidget);
+
+      await tester.tap(find.text('Synced'));
+      await tester.pumpAndSettle();
+      expect(find.text('Turn off'), findsOneWidget);
+      expect(find.text('Sync now'), findsOneWidget);
+      expect(
+        find.widgetWithText(TextField, 'https://sync.example.com'),
+        findsOneWidget,
+      );
+
+      await tester.tap(find.text('Turn off'));
+      await tester.pumpAndSettle();
+      expect(find.text('Not set up'), findsOneWidget);
+      expect(find.textContaining('Sync is off'), findsOneWidget);
+      expect(storage.setting(SettingKey.syncUrl), isNull);
+      expect(storage.setting(SettingKey.syncToken), isNull);
+    });
+
+    appTest('says so when the server cannot be reached', (tester) async {
+      // Widget tests refuse real connections; this one needs the real thing.
+      HttpOverrides.global = null;
+      setUpServer('http://127.0.0.1:1');
+      final sync = makeSync();
+      await pumpApp(tester, store, sync: sync);
+
+      await tester.runAsync(sync.syncNow);
+      await tester.pumpAndSettle();
+      expect(find.text('Not synced'), findsOneWidget);
+      expect(find.text('Could not reach the server.'), findsOneWidget);
+    });
   });
 }

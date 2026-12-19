@@ -7,11 +7,12 @@ import 'event.dart';
 import 'item.dart';
 import 'storage.dart';
 
-const _schemaVersion = 2;
+const _schemaVersion = 3;
 
 /// `events` has one row for each operation on an item and is only appended to; an
-/// operation is held once, whatever its source. `items` holds each item as it is
-/// now, so starting up does not replay history.
+/// operation is held once, whatever its source, and `pushed` says whether the
+/// sync server is known to have it. `items` holds each item as it is now, so
+/// starting up does not replay history.
 const _schema = [
   '''
   CREATE TABLE items(
@@ -36,11 +37,13 @@ const _schema = [
     zone TEXT NOT NULL,
     type TEXT NOT NULL,
     item_id TEXT NOT NULL,
-    data TEXT NOT NULL
+    data TEXT NOT NULL,
+    pushed INTEGER NOT NULL DEFAULT 0
   ) STRICT
   ''',
   'CREATE INDEX events_by_item ON events(item_id, seq)',
   'CREATE UNIQUE INDEX events_by_id ON events(id)',
+  'CREATE INDEX events_unpushed ON events(seq) WHERE pushed = 0',
   'CREATE TABLE settings(key TEXT PRIMARY KEY, value TEXT NOT NULL) STRICT',
 ];
 
@@ -53,6 +56,12 @@ const _upgrades = [
     // is the same operation and the first copy is kept.
     'DELETE FROM events WHERE seq NOT IN (SELECT min(seq) FROM events GROUP BY id)',
     'CREATE UNIQUE INDEX events_by_id ON events(id)',
+  ],
+  [
+    // Version 3: whether the sync server has the operation. Those made before
+    // are not known to be there, so they are sent with the first sync.
+    'ALTER TABLE events ADD COLUMN pushed INTEGER NOT NULL DEFAULT 0',
+    'CREATE INDEX events_unpushed ON events(seq) WHERE pushed = 0',
   ],
 ];
 
@@ -107,8 +116,12 @@ class SqliteStorage implements Storage {
   );
 
   late final _mergeEvent = _db.prepare(
-    'INSERT OR IGNORE INTO events(id, at, zone, type, item_id, data) '
-    'VALUES (?, ?, ?, ?, ?, ?)',
+    'INSERT OR IGNORE INTO events(id, at, zone, type, item_id, data, pushed) '
+    'VALUES (?, ?, ?, ?, ?, ?, 1)',
+  );
+
+  late final _setPushed = _db.prepare(
+    'UPDATE events SET pushed = 1 WHERE id = ? AND pushed = 0',
   );
 
   late final _putItem = _db.prepare(
@@ -167,6 +180,8 @@ class SqliteStorage implements Storage {
       if (event.itemId == null) continue;
       _mergeEvent.execute(_eventRow(event));
       added += _db.updatedRows;
+      // One of this device's own operations coming back from the server.
+      _setPushed.execute([event.id]);
     }
     if (added > 0) {
       final items = replay(_events('SELECT * FROM events'));
@@ -176,6 +191,41 @@ class SqliteStorage implements Storage {
       }
     }
     return added;
+  });
+
+  @override
+  List<LogEvent> unpushed(int limit) => _guard(
+    () => _events(
+      'SELECT * FROM events WHERE pushed = 0 ORDER BY seq LIMIT ?',
+      [limit],
+    ),
+  );
+
+  @override
+  int unpushedCount() => _guard(
+    () =>
+        _db
+                .select('SELECT count(*) AS n FROM events WHERE pushed = 0')
+                .first['n']
+            as int,
+  );
+
+  @override
+  void markPushed(Iterable<String> ids) => _transaction(() {
+    for (final id in ids) {
+      _setPushed.execute([id]);
+    }
+  });
+
+  @override
+  void forgetPushed() => _guard(() {
+    _db.execute('UPDATE events SET pushed = 0');
+  });
+
+  @override
+  String? setting(String key) => _guard(() {
+    final rows = _db.select('SELECT value FROM settings WHERE key = ?', [key]);
+    return rows.isEmpty ? null : rows.first['value'] as String;
   });
 
   /// Arrival order differs between devices, so the history is in the order
@@ -239,6 +289,7 @@ class SqliteStorage implements Storage {
   void close() {
     _insertEvent.close();
     _mergeEvent.close();
+    _setPushed.close();
     _putItem.close();
     _db.close();
   }

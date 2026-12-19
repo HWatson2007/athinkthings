@@ -47,6 +47,17 @@ class LogEvent {
       _random.nextInt(256).toRadixString(16).padLeft(2, '0'),
   ].join();
 
+  /// The form in which an operation is written in the journal and sent to the
+  /// sync server.
+  Map<String, Object?> toJson() => {
+    'id': id,
+    'at': at.toUtc().toIso8601String(),
+    'tz': zone,
+    'type': type,
+    'item': itemId,
+    'data': data,
+  };
+
   /// Reads a line of an old journal; null if it cannot be understood.
   static LogEvent? tryDecode(String line) {
     final Object? json;
@@ -55,6 +66,11 @@ class LogEvent {
     } on FormatException {
       return null;
     }
+    return fromJson(json);
+  }
+
+  /// Reads the result of [toJson]; null if it cannot be understood.
+  static LogEvent? fromJson(Object? json) {
     if (json is! Map<String, Object?>) return null;
     final id = json['id'];
     final at = json['at'];

@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'core/timezone.dart';
 import 'data/open_data.dart';
 import 'data/store.dart';
+import 'data/sync.dart';
 import 'ui/app.dart';
 import 'ui/fonts.dart';
 import 'ui/glass.dart';
@@ -42,7 +43,8 @@ Future<void> main() async {
     return;
   }
 
-  runApp(AThinkThingsApp(store: store, warning: data.notice));
+  final sync = SyncService(store: store, storage: data.storage)..start();
+  runApp(AThinkThingsApp(store: store, warning: data.notice, sync: sync));
 }
 
 class _StartupError extends StatelessWidget {

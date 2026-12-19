@@ -5,6 +5,7 @@ import 'app_state.dart';
 import 'format.dart';
 import 'glass.dart';
 import 'pickers.dart';
+import 'sync_view.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
@@ -86,6 +87,10 @@ class Sidebar extends StatelessWidget {
               onTap: () => ui.showView(MainView.trash),
             ),
             const SizedBox(height: 10),
+            if (scope.sync != null) ...[
+              SyncButton(sync: scope.sync!),
+              const SizedBox(height: 8),
+            ],
             Row(
               children: [
                 Expanded(child: _ZoneButton(store: store)),
