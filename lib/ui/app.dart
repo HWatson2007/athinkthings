@@ -185,6 +185,7 @@ class _ShellState extends State<_Shell> {
             // Too narrow for three columns: the details float over the list.
             final floating = constraints.maxWidth < 1180;
             final keyboard = MediaQuery.viewInsetsOf(context).bottom > 0;
+            final inset = MediaQuery.paddingOf(context).bottom;
 
             final view = switch (ui.view) {
               MainView.schedule => const ScheduleView(),
@@ -238,15 +239,11 @@ class _ShellState extends State<_Shell> {
                           ),
                         )
                       : null,
-                  bottomNavigationBar: phone && detail == null && !keyboard
-                      ? SafeArea(
-                          top: false,
-                          child: PhoneBar(
-                            onMenu: () => _scaffold.currentState?.openDrawer(),
-                          ),
-                        )
-                      : null,
                   body: SafeArea(
+                    // A phone's pages scroll under the system's bar at the
+                    // bottom, as under its own bar; the bar floating over them
+                    // keeps clear of it.
+                    bottom: !phone,
                     child: Column(
                       children: [
                         if (store.error != null)
@@ -282,13 +279,50 @@ class _ShellState extends State<_Shell> {
                                         ],
                                       ),
                               ),
+                              // The system's buttons would sit on top of text that
+                              // scrolls under them; a frosted strip keeps both
+                              // readable.
+                              if (phone && inset > 0)
+                                Positioned(
+                                  left: 0,
+                                  right: 0,
+                                  bottom: 0,
+                                  height: inset,
+                                  child: IgnorePointer(
+                                    child: ClipRect(
+                                      child: BackdropFilter(
+                                        filter: ImageFilter.blur(
+                                          sigmaX: 14,
+                                          sigmaY: 14,
+                                        ),
+                                        child: ColoredBox(
+                                          color: context.palette.canvas
+                                              .withValues(alpha: 0.4),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              // The pages scroll under it; they leave room at their
+                              // end.
+                              if (phone && detail == null && !keyboard)
+                                Positioned(
+                                  key: const ValueKey('phone-bar'),
+                                  left: 0,
+                                  right: 0,
+                                  bottom: 0,
+                                  child: PhoneBar(
+                                    onMenu: () =>
+                                        _scaffold.currentState?.openDrawer(),
+                                  ),
+                                ),
                               // Same place in the tree either way, so resizing the
                               // window keeps what is being typed.
                               if (detail != null)
                                 Positioned(
                                   top: 0,
                                   right: 0,
-                                  bottom: 0,
+                                  bottom: phone ? inset : 0,
                                   left: phone ? 0 : null,
                                   child: DetailPanel(
                                     item: detail,

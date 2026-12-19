@@ -3,7 +3,9 @@ import 'package:athinkthings/data/item.dart';
 import 'package:athinkthings/data/store.dart';
 import 'package:athinkthings/data/sync.dart';
 import 'package:athinkthings/ui/detail_panel.dart';
+import 'package:athinkthings/ui/glass.dart';
 import 'package:athinkthings/ui/sidebar.dart';
+import 'package:athinkthings/ui/widgets.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -48,11 +50,106 @@ void main() {
     await tester.tap(find.text('Directory'));
     await tester.pumpAndSettle();
     expect(find.text('The directory is empty'), findsOneWidget);
-    expect(find.text('Task'), findsOneWidget);
+    // Folders and tasks are made from the bar, not from buttons on the page.
+    expect(find.text('Task'), findsNothing);
+    expect(
+      find.descendant(
+        of: find.byType(PhoneBar),
+        matching: find.byIcon(Icons.add_rounded),
+      ),
+      findsOneWidget,
+    );
 
     await tester.tap(find.text('Schedule'));
     await tester.pumpAndSettle();
     expect(find.text('Nothing scheduled for this day'), findsOneWidget);
+  });
+
+  phoneTest('a task takes the whole width, with its time at the end', (
+    tester,
+  ) async {
+    store.create(
+      ItemKind.task,
+      'Standup',
+      schedule: store.scheduleFor(today, 9 * 60 + 30),
+    );
+    await pumpApp(tester, store, size: phone);
+
+    final title = tester.getTopLeft(find.text('Standup'));
+    final time = tester.getTopRight(find.text('09:30'));
+    expect(time.dx, greaterThan(title.dx));
+    expect(time.dx, lessThan(phone.width));
+    // Nothing is kept free for a time column in front of the capsule.
+    final capsule = tester.getRect(
+      find
+          .ancestor(of: find.text('Standup'), matching: find.byType(Glass))
+          .first,
+    );
+    expect(capsule.left, lessThan(20));
+    expect(capsule.right, greaterThan(phone.width - 20));
+  });
+
+  phoneTest('the date has the arrows beside it and takes back to today', (
+    tester,
+  ) async {
+    await pumpApp(tester, store, size: phone);
+    // No button of its own for today.
+    expect(find.widgetWithText(AppButton, 'Today'), findsNothing);
+    final date = tester.getCenter(find.text('Friday'));
+    expect(date.dx, closeTo(phone.width / 2, 40));
+
+    for (var i = 0; i < 3; i++) {
+      await tester.tap(find.byIcon(Icons.chevron_left_rounded));
+      await tester.pumpAndSettle();
+    }
+    expect(find.text('Tuesday'), findsOneWidget);
+    await tester.tap(find.text('Back to today'));
+    await tester.pumpAndSettle();
+    expect(find.text('Friday'), findsOneWidget);
+    expect(find.text('Back to today'), findsNothing);
+
+    await tester.tap(find.byIcon(Icons.chevron_right_rounded));
+    await tester.pumpAndSettle();
+    expect(find.text('Saturday'), findsOneWidget);
+    await tester.tap(find.text('Saturday'));
+    await tester.pumpAndSettle();
+    expect(find.text('Friday'), findsOneWidget);
+  });
+
+  phoneTest('a struck-through title is one unbroken line', (tester) async {
+    final paid = store.create(
+      ItemKind.task,
+      '缴纳学费 (15000) paid',
+      schedule: AllDay(today),
+    )!;
+    store.setDone(paid.id, true);
+    final long = store.create(
+      ItemKind.task,
+      '处理好 5th 版本的发布说明，然后给 everyone 发一封很长很长的邮件说明情况并且附上全部的链接和日期',
+      schedule: AllDay(today),
+    )!;
+    store.setDone(long.id, true);
+    await pumpApp(tester, store, size: phone);
+
+    int lines(String title) {
+      final paint = find
+          .descendant(
+            of: find.ancestor(
+              of: find.text(title),
+              matching: find.byType(StruckText),
+            ),
+            matching: find.byType(CustomPaint),
+          )
+          .first;
+      final box = tester.renderObject<RenderCustomPaint>(paint);
+      final recorder = _Counting();
+      box.foregroundPainter!.paint(recorder, box.size);
+      return recorder.lines;
+    }
+
+    expect(lines('缴纳学费 (15000) paid'), 1);
+    // Two lines of text, and the line cut short with an ellipsis.
+    expect(lines(long.title), 2);
   });
 
   phoneTest('a landscape phone has the sidebar of a desktop', (tester) async {
@@ -163,6 +260,118 @@ void main() {
     expect(find.text('Nothing scheduled for this day'), findsOneWidget);
   });
 
+  phoneTest('tasks and folders are made from the Directory item', (
+    tester,
+  ) async {
+    await pumpApp(tester, store, size: phone);
+    final directory = find.descendant(
+      of: find.byType(PhoneBar),
+      matching: find.text('Directory'),
+    );
+    await tester.tap(directory);
+    await tester.pumpAndSettle();
+    // Chosen, it opens a menu above itself instead.
+    await tester.tap(directory);
+    await tester.pumpAndSettle();
+    expect(find.text('New folder'), findsOneWidget);
+    expect(
+      tester.getBottomLeft(find.text('New task')).dy,
+      lessThan(tester.getTopLeft(directory).dy),
+    );
+
+    await tester.tap(find.text('New task'));
+    await tester.pumpAndSettle();
+    final field = find.byKey(const ValueKey('new-item'));
+    expect(field, findsOneWidget);
+    await tester.enterText(field, 'Buy milk');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+    expect(store.visibleItems.single.title, 'Buy milk');
+  });
+
+  phoneTest('the field for a new task is in sight above the keyboard', (
+    tester,
+  ) async {
+    for (var i = 0; i < 30; i++) {
+      store.create(ItemKind.task, 'Task $i');
+    }
+    await pumpApp(tester, store, size: phone);
+    final directory = find.descendant(
+      of: find.byType(PhoneBar),
+      matching: find.text('Directory'),
+    );
+    await tester.tap(directory);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('new-item')), findsNothing);
+
+    await tester.tap(directory);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('New task'));
+    await tester.pumpAndSettle();
+    // The keyboard comes up a moment after the field.
+    tester.view.viewInsets = const FakeViewPadding(bottom: 300);
+    await tester.pumpAndSettle();
+
+    final field = tester.getRect(find.byKey(const ValueKey('new-item')));
+    expect(field.top, greaterThan(0));
+    expect(field.bottom, lessThanOrEqualTo(phone.height - 300));
+    addTearDown(tester.view.resetViewInsets);
+  });
+
+  phoneTest('the bar and the details keep clear of the system buttons', (
+    tester,
+  ) async {
+    store.create(ItemKind.task, 'Alpha', schedule: AllDay(today));
+    await pumpApp(tester, store, size: phone);
+    tester.view.padding = const FakeViewPadding(top: 24, bottom: 48);
+    tester.view.viewPadding = const FakeViewPadding(top: 24, bottom: 48);
+    addTearDown(tester.view.resetPadding);
+    addTearDown(tester.view.resetViewPadding);
+    await tester.pumpAndSettle();
+
+    // The page runs to the edge; only the bar is lifted clear.
+    final bar = tester.getRect(find.byType(PhoneBar));
+    expect(bar.bottom, phone.height);
+    expect(
+      tester.getRect(find.byType(Glass).last).bottom,
+      lessThanOrEqualTo(phone.height - 48),
+    );
+    expect(find.byType(BackdropFilter), findsWidgets);
+
+    await tester.tap(find.text('Alpha'));
+    await tester.pumpAndSettle();
+    expect(tester.getRect(find.byType(DetailPanel)).bottom, phone.height - 48);
+  });
+
+  phoneTest('the title scrolls away and the list gets the screen', (
+    tester,
+  ) async {
+    for (var i = 0; i < 30; i++) {
+      store.create(ItemKind.task, 'Task $i');
+    }
+    await pumpApp(tester, store, size: phone);
+    await tester.tap(
+      find.descendant(
+        of: find.byType(PhoneBar),
+        matching: find.text('Directory'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final title = find.text('Directory').first;
+    expect(find.text('Directory'), findsNWidgets(2));
+
+    await tester.drag(find.text('Task 3'), const Offset(0, -300));
+    await tester.pumpAndSettle();
+    // The big title is gone from the screen; the small one shows at the top.
+    expect(tester.getBottomLeft(title).dy, lessThan(80));
+    expect(find.byType(PhoneBar), findsOneWidget);
+    // The list reaches under the bar, with room to scroll it clear.
+    await tester.drag(find.byType(ListView), const Offset(0, -3000));
+    await tester.pumpAndSettle();
+    final last = tester.getRect(find.text(store.children(null).last.title));
+    expect(last.bottom, lessThan(tester.getTopLeft(find.byType(PhoneBar)).dy));
+  });
+
   phoneTest('dialogs and messages fit a narrow screen', (tester) async {
     store.create(ItemKind.task, 'Alpha', schedule: AllDay(today));
     final sync = SyncService(
@@ -266,4 +475,15 @@ void main() {
       expect(paragraph.didExceedMaxLines, isFalse, reason: text);
     }
   });
+}
+
+/// A canvas that only counts the lines drawn on it.
+class _Counting implements Canvas {
+  int lines = 0;
+
+  @override
+  void drawLine(Offset p1, Offset p2, Paint paint) => lines++;
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => null;
 }

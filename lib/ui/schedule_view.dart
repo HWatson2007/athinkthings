@@ -32,7 +32,9 @@ class ScheduleView extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Padding(
-              padding: EdgeInsets.fromLTRB(margin, 26, margin, 20),
+              padding: isCompact(context)
+                  ? EdgeInsets.fromLTRB(margin - 8, 10, margin - 8, 12)
+                  : EdgeInsets.fromLTRB(margin, 26, margin, 20),
               child: _Header(entries: entries),
             ),
             Padding(
@@ -69,7 +71,10 @@ class _Header extends StatelessWidget {
     final p = context.palette;
     final date = ui.date;
     final compact = isCompact(context);
-    final relative = relativeDay(date, store.today);
+    // On a phone the tag also tells that the date can be touched to return.
+    final relative =
+        relativeDay(date, store.today) ??
+        (compact && date != store.today ? 'Back to today' : null);
     final done = entries.where((e) => e.item.isDone).length;
 
     final title = Row(
@@ -79,14 +84,14 @@ class _Header extends StatelessWidget {
         Text(
           date.day.toString().padLeft(2, '0'),
           style: sans(
-            compact ? 64 : FontSize.numeral,
+            compact ? 56 : FontSize.numeral,
             color: p.ink,
             weight: FontWeight.w200,
             height: 1,
             spacing: compact ? -2 : -3,
           ).copyWith(fontVariations: const [FontVariation('wght', 220)]),
         ),
-        SizedBox(width: compact ? 12 : 18),
+        SizedBox(width: compact ? 10 : 18),
         Flexible(
           child: Padding(
             padding: const EdgeInsets.only(bottom: 7),
@@ -141,6 +146,41 @@ class _Header extends StatelessWidget {
         ),
       ],
     );
+
+    if (compact) {
+      // Previous and next flank the date. Touching the date itself goes back
+      // to today, so there is no button for that.
+      final away = date != store.today;
+      return Row(
+        children: [
+          IconAction(
+            icon: Icons.chevron_left_rounded,
+            tooltip: 'Previous day',
+            size: 40,
+            onTap: () => ui.showDate(date.addDays(-1)),
+          ),
+          Expanded(
+            child: Center(
+              child: Semantics(
+                button: away,
+                label: away ? 'Back to today' : null,
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: away ? () => ui.showDate(store.today) : null,
+                  child: title,
+                ),
+              ),
+            ),
+          ),
+          IconAction(
+            icon: Icons.chevron_right_rounded,
+            tooltip: 'Next day',
+            size: 40,
+            onTap: () => ui.showDate(date.addDays(1)),
+          ),
+        ],
+      );
+    }
 
     // Previous, today and next share one capsule.
     final navigation = Glass(
@@ -288,7 +328,12 @@ class _Agenda extends StatelessWidget {
     if (nowAt < 0) nowAt = timed.length;
 
     return ListView(
-      padding: EdgeInsets.fromLTRB(_margin(context), 0, _margin(context), 28),
+      padding: EdgeInsets.fromLTRB(
+        _margin(context),
+        0,
+        _margin(context),
+        28 + barClearance(context),
+      ),
       children: [
         if (allDay.isNotEmpty) ...[
           const SectionLabel('All day'),
@@ -350,6 +395,53 @@ class _EntryRow extends StatelessWidget {
     final p = context.palette;
     final item = entry.item;
     final selected = ui.selectedId == item.id;
+    final compact = isCompact(context);
+
+    Color fill(bool hovered) => selected
+        ? Color.alphaBlend(p.accentSoft, p.glass)
+        : hovered
+        ? p.glassHover
+        : p.glass;
+
+    if (compact) {
+      // No column for the time: the capsule takes the whole width and shows
+      // the time at its end.
+      return Padding(
+        key: ValueKey(item.id),
+        padding: const EdgeInsets.symmetric(vertical: 4),
+        child: Hoverable(
+          onTap: () => ui.select(item.id),
+          builder: (context, hovered) => Glass(
+            shape: squircle(33),
+            color: fill(hovered),
+            constraints: const BoxConstraints(minHeight: 66),
+            padding: const EdgeInsets.fromLTRB(10, 9, 18, 9),
+            child: Row(
+              children: [
+                CheckDot(
+                  size: 32,
+                  done: item.isDone,
+                  onTap: () => store.setDone(item.id, !item.isDone),
+                ),
+                const SizedBox(width: 10),
+                Expanded(child: _EntryText(item)),
+                if (entry.minutes != null) ...[
+                  const SizedBox(width: 10),
+                  Text(
+                    clock(entry.minutes!),
+                    style: mono(
+                      FontSize.body,
+                      color: item.isDone ? p.inkFaint : p.ink,
+                      weight: FontWeight.w500,
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ),
+      );
+    }
 
     return Padding(
       key: ValueKey(item.id),
@@ -373,11 +465,7 @@ class _EntryRow extends StatelessWidget {
             child: Hoverable(
               onTap: () => ui.select(item.id),
               builder: (context, hovered) => Glass(
-                color: selected
-                    ? Color.alphaBlend(p.accentSoft, p.glass)
-                    : hovered
-                    ? p.glassHover
-                    : p.glass,
+                color: fill(hovered),
                 constraints: const BoxConstraints(minHeight: 66),
                 padding: const EdgeInsets.fromLTRB(13, 9, 24, 9),
                 child: Row(
@@ -422,20 +510,17 @@ class _EntryText extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
+        StruckText(
           item.title,
           maxLines: 2,
-          overflow: TextOverflow.ellipsis,
-          style:
-              sans(
-                FontSize.title,
-                color: item.isDone ? p.inkFaint : p.ink,
-                weight: FontWeight.w500,
-                height: 1.35,
-              ).copyWith(
-                decoration: item.isDone ? TextDecoration.lineThrough : null,
-                decorationColor: p.inkFaint,
-              ),
+          struck: item.isDone,
+          lineColor: p.inkFaint,
+          style: sans(
+            FontSize.title,
+            color: item.isDone ? p.inkFaint : p.ink,
+            weight: FontWeight.w500,
+            height: 1.35,
+          ),
         ),
         if (meta.isNotEmpty)
           Text(

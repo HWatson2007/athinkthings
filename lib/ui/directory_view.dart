@@ -50,6 +50,11 @@ class DirectoryView extends StatelessWidget {
 
     walk(null, 0);
 
+    // The whole page scrolls, and folders and tasks are made from the bar.
+    if (isCompact(context)) {
+      return _PhoneDirectory(folders: folders, open: open, rows: rows);
+    }
+
     return Align(
       alignment: Alignment.topCenter,
       child: ConstrainedBox(
@@ -136,6 +141,122 @@ class DirectoryView extends StatelessWidget {
           ],
         ),
       ),
+    );
+  }
+}
+
+/// The directory on a phone: one page that scrolls as a whole, so that the
+/// title goes out of the way and the list gets the whole screen. A small title
+/// takes its place at the top.
+class _PhoneDirectory extends StatefulWidget {
+  const _PhoneDirectory({
+    required this.folders,
+    required this.open,
+    required this.rows,
+  });
+
+  final int folders;
+  final int open;
+  final List<Widget> rows;
+
+  @override
+  State<_PhoneDirectory> createState() => _PhoneDirectoryState();
+}
+
+class _PhoneDirectoryState extends State<_PhoneDirectory> {
+  final _scroll = ScrollController();
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    return Stack(
+      children: [
+        ListView(
+          controller: _scroll,
+          padding: EdgeInsets.fromLTRB(10, 0, 10, 12 + barClearance(context)),
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(10, 22, 10, 14),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Directory',
+                    style: sans(30, color: p.ink, weight: FontWeight.w700),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    '${plural(widget.folders, 'folder')}'
+                    '  ·  ${plural(widget.open, 'open task')}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: sans(FontSize.label, color: p.inkSoft),
+                  ),
+                ],
+              ),
+            ),
+            if (widget.rows.isEmpty)
+              const SizedBox(
+                height: 360,
+                child: EmptyState(
+                  icon: Icons.folder_open_rounded,
+                  title: 'The directory is empty',
+                  hint: 'Touch Directory below to add a task or a folder',
+                ),
+              )
+            else
+              Glass(
+                shape: squircle(32),
+                color: p.sheet,
+                padding: const EdgeInsets.all(6),
+                child: Column(children: widget.rows),
+              ),
+          ],
+        ),
+        // Appears as the big title scrolls away.
+        Positioned(
+          top: 6,
+          left: 0,
+          right: 0,
+          child: IgnorePointer(
+            child: AnimatedBuilder(
+              animation: _scroll,
+              builder: (context, _) {
+                final offset = _scroll.hasClients ? _scroll.offset : 0.0;
+                final shown = ((offset - 50) / 40).clamp(0.0, 1.0);
+                if (shown == 0) return const SizedBox.shrink();
+                return Center(
+                  child: Opacity(
+                    opacity: shown,
+                    child: Glass(
+                      color: p.float,
+                      blur: true,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 20,
+                        vertical: 8,
+                      ),
+                      child: Text(
+                        'Directory',
+                        style: sans(
+                          FontSize.label,
+                          color: p.ink,
+                          weight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                  ),
+                );
+              },
+            ),
+          ),
+        ),
+      ],
     );
   }
 }
@@ -263,23 +384,16 @@ class _TreeRow extends StatelessWidget {
                         text.trim().isEmpty || store.rename(item.id, text),
                     onDone: ui.stopRenaming,
                   )
-                : Text(
+                : StruckText(
                     item.title,
                     maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style:
-                        sans(
-                          FontSize.body,
-                          color: item.isDone ? p.inkFaint : p.ink,
-                          weight: item.isFolder
-                              ? FontWeight.w600
-                              : FontWeight.w400,
-                        ).copyWith(
-                          decoration: item.isDone
-                              ? TextDecoration.lineThrough
-                              : null,
-                          decorationColor: p.inkFaint,
-                        ),
+                    struck: item.isDone,
+                    lineColor: p.inkFaint,
+                    style: sans(
+                      FontSize.body,
+                      color: item.isDone ? p.inkFaint : p.ink,
+                      weight: item.isFolder ? FontWeight.w600 : FontWeight.w400,
+                    ),
                   ),
           ),
           if (hovered && !renaming) ...[
@@ -363,7 +477,7 @@ class _Trailing extends StatelessWidget {
           );
       final open = openIn(item.id);
       return Padding(
-        padding: const EdgeInsets.only(right: 8),
+        padding: const EdgeInsets.only(left: 10, right: 8),
         child: Text(
           open == 0 ? '' : '$open',
           style: mono(14, color: p.inkFaint),
@@ -374,7 +488,7 @@ class _Trailing extends StatelessWidget {
     final schedule = item.schedule;
     final local = schedule == null ? null : store.localize(schedule);
     return Padding(
-      padding: const EdgeInsets.only(right: 8),
+      padding: const EdgeInsets.only(left: 10, right: 8),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -411,7 +525,7 @@ class _NewItemRow extends StatefulWidget {
   State<_NewItemRow> createState() => _NewItemRowState();
 }
 
-class _NewItemRowState extends State<_NewItemRow> {
+class _NewItemRowState extends State<_NewItemRow> with WidgetsBindingObserver {
   final _controller = TextEditingController();
   final _focus = FocusNode();
   Drafts? _drafts;
@@ -419,11 +533,23 @@ class _NewItemRowState extends State<_NewItemRow> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _focus.addListener(_focusChanged);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       _focus.requestFocus();
       Scrollable.ensureVisible(context, alignment: 0.5);
+    });
+  }
+
+  /// The keyboard takes room from the list after the field is first shown,
+  /// and may have covered it by then.
+  @override
+  void didChangeMetrics() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && _focus.hasFocus) {
+        Scrollable.ensureVisible(context, alignment: 0.5);
+      }
     });
   }
 
@@ -436,6 +562,7 @@ class _NewItemRowState extends State<_NewItemRow> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _drafts?.remove(_create);
     _focus.removeListener(_focusChanged);
     _focus.dispose();

@@ -16,6 +16,11 @@ import 'theme.dart';
 /// less margin.
 bool isCompact(BuildContext context) => MediaQuery.sizeOf(context).width < 600;
 
+/// Room a scrolling page leaves at its end for the bar that floats over the
+/// bottom of a phone screen, and for the system's own bar below it.
+double barClearance(BuildContext context) =>
+    isCompact(context) ? 84 + MediaQuery.paddingOf(context).bottom : 0;
+
 /// Whether the screen is touched rather than pointed at. There, nothing may
 /// need a hover, a right click or a drag that a scroll would also start.
 bool get touchScreen => defaultTargetPlatform == TargetPlatform.android;
@@ -245,6 +250,105 @@ class CheckDot extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Text that can be struck through with one unbroken line. The decoration of
+/// [Text] is drawn per run of glyphs, and runs in different fonts (Latin and
+/// Chinese, as on a phone without the app's own font) put it at different
+/// heights, so the line breaks up.
+class StruckText extends StatelessWidget {
+  const StruckText(
+    this.text, {
+    super.key,
+    required this.style,
+    this.struck = false,
+    this.maxLines,
+    this.lineColor,
+  });
+
+  final String text;
+  final TextStyle style;
+  final bool struck;
+  final int? maxLines;
+
+  /// Colour of the line; the colour of the text when null.
+  final Color? lineColor;
+
+  @override
+  Widget build(BuildContext context) {
+    final child = Text(
+      text,
+      maxLines: maxLines,
+      overflow: TextOverflow.ellipsis,
+      style: style,
+    );
+    if (!struck) return child;
+    final effective = DefaultTextStyle.of(context).style.merge(style);
+    return CustomPaint(
+      foregroundPainter: _StrikePainter(
+        text: text,
+        style: effective,
+        maxLines: maxLines,
+        scaler: MediaQuery.textScalerOf(context),
+        direction: Directionality.of(context),
+        color: lineColor ?? effective.color ?? const Color(0xFF000000),
+      ),
+      child: child,
+    );
+  }
+}
+
+class _StrikePainter extends CustomPainter {
+  _StrikePainter({
+    required this.text,
+    required this.style,
+    required this.maxLines,
+    required this.scaler,
+    required this.direction,
+    required this.color,
+  });
+
+  final String text;
+  final TextStyle style;
+  final int? maxLines;
+  final TextScaler scaler;
+  final TextDirection direction;
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    // The same layout as the text under it, to find where each line is.
+    final painter = TextPainter(
+      text: TextSpan(text: text, style: style),
+      maxLines: maxLines,
+      ellipsis: '\u2026',
+      textDirection: direction,
+      textScaler: scaler,
+    )..layout(maxWidth: size.width);
+    final fontSize = scaler.scale(style.fontSize ?? 14);
+    final paint = Paint()
+      ..color = color
+      ..strokeWidth = max(1.2, fontSize / 13)
+      ..strokeCap = StrokeCap.round;
+    for (final line in painter.computeLineMetrics()) {
+      final y = line.baseline - fontSize * 0.32;
+      canvas.drawLine(
+        Offset(line.left, y),
+        Offset(line.left + line.width, y),
+        paint,
+      );
+    }
+    painter.dispose();
+  }
+
+  @override
+  bool shouldRepaint(_StrikePainter old) =>
+      old.text != text ||
+      old.style != style ||
+      old.maxLines != maxLines ||
+      old.scaler != scaler ||
+      old.direction != direction ||
+      old.color != color;
 }
 
 /// A small heading above a group.
@@ -485,12 +589,14 @@ Future<T?> showGlassDialog<T>(
 
 typedef MenuEntry = ({String value, IconData icon, String label, bool danger});
 
-/// A context menu at [at] (global coordinates). Returns the chosen value.
+/// A context menu at [at] (global coordinates), or ending there with [above].
+/// Returns the chosen value.
 Future<String?> showGlassMenu(
   BuildContext context,
   Offset at,
-  List<MenuEntry> entries,
-) => showGeneralDialog<String>(
+  List<MenuEntry> entries, {
+  bool above = false,
+}) => showGeneralDialog<String>(
   context: context,
   barrierDismissible: true,
   barrierLabel: 'Dismiss',
@@ -499,7 +605,7 @@ Future<String?> showGlassMenu(
   pageBuilder: (context, _, _) {
     final p = context.palette;
     return CustomSingleChildLayout(
-      delegate: _MenuLayout(at),
+      delegate: _MenuLayout(at, above: above),
       child: Glass(
         shape: squircle(30),
         color: p.float,
@@ -547,9 +653,10 @@ Future<String?> showGlassMenu(
 
 /// Puts a menu at the anchor, moved as needed to stay inside the window.
 class _MenuLayout extends SingleChildLayoutDelegate {
-  _MenuLayout(this.anchor);
+  _MenuLayout(this.anchor, {this.above = false});
 
   final Offset anchor;
+  final bool above;
 
   @override
   BoxConstraints getConstraintsForChild(BoxConstraints constraints) =>
@@ -558,22 +665,39 @@ class _MenuLayout extends SingleChildLayoutDelegate {
   @override
   Offset getPositionForChild(Size size, Size childSize) => Offset(
     max(8, min(anchor.dx, size.width - childSize.width - 8)),
-    max(8, min(anchor.dy, size.height - childSize.height - 8)),
+    max(
+      8,
+      min(
+        above ? anchor.dy - childSize.height : anchor.dy,
+        size.height - childSize.height - 8,
+      ),
+    ),
   );
 
   @override
-  bool shouldRelayout(_MenuLayout old) => old.anchor != anchor;
+  bool shouldRelayout(_MenuLayout old) =>
+      old.anchor != anchor || old.above != above;
 }
 
 /// A short-lived message at the bottom, optionally with Undo.
 void showToast(BuildContext context, String message, {VoidCallback? onUndo}) {
   final p = context.palette;
   final messenger = ScaffoldMessenger.of(context);
+  final compact = isCompact(context);
   messenger.hideCurrentSnackBar();
   messenger.showSnackBar(
     SnackBar(
       behavior: SnackBarBehavior.floating,
-      width: min(420, MediaQuery.sizeOf(context).width - 24),
+      // On a phone it rises above the bar that floats at the bottom.
+      width: compact ? null : min(420, MediaQuery.sizeOf(context).width - 24),
+      margin: compact
+          ? EdgeInsets.fromLTRB(
+              12,
+              0,
+              12,
+              72 + MediaQuery.paddingOf(context).bottom,
+            )
+          : null,
       persist: false,
       duration: const Duration(seconds: 5),
       backgroundColor: Colors.transparent,

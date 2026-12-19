@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../data/item.dart';
 import '../data/store.dart';
 import 'app_state.dart';
 import 'format.dart';
@@ -132,16 +133,52 @@ class PhoneBar extends StatelessWidget {
 
   final VoidCallback onMenu;
 
+  /// Folders and tasks are made from the Directory item, once it is chosen.
+  Future<void> _create(BuildContext item) async {
+    final ui = AppScope.of(item).ui;
+    final box = item.findRenderObject()! as RenderBox;
+    final top = box.localToGlobal(Offset.zero);
+    final choice = await showGlassMenu(item, Offset(top.dx, top.dy - 8), [
+      (
+        value: 'task',
+        icon: Icons.add_task_rounded,
+        label: 'New task',
+        danger: false,
+      ),
+      (
+        value: 'folder',
+        icon: Icons.create_new_folder_outlined,
+        label: 'New folder',
+        danger: false,
+      ),
+    ], above: true);
+    switch (choice) {
+      case 'task':
+        ui.startAdding(ItemKind.task);
+      case 'folder':
+        ui.startAdding(ItemKind.folder);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final ui = AppScope.of(context).ui;
     final p = context.palette;
+    final directory = ui.view == MainView.directory;
+    // It floats over the page, so what scrolls under it is blurred.
     return Padding(
-      padding: const EdgeInsets.fromLTRB(12, 4, 12, 10),
+      padding: EdgeInsets.fromLTRB(
+        24,
+        0,
+        24,
+        8 + MediaQuery.paddingOf(context).bottom,
+      ),
       child: Glass(
-        color: p.sheet,
-        height: 66,
-        padding: const EdgeInsets.all(6),
+        color: p.float,
+        shadow: p.shadow,
+        blur: true,
+        height: 56,
+        padding: const EdgeInsets.all(4),
         child: Row(
           children: [
             Expanded(
@@ -153,11 +190,17 @@ class PhoneBar extends StatelessWidget {
               ),
             ),
             Expanded(
-              child: _BarItem(
-                icon: Icons.account_tree_outlined,
-                label: 'Directory',
-                selected: ui.view == MainView.directory,
-                onTap: () => ui.showView(MainView.directory),
+              child: Builder(
+                builder: (item) => _BarItem(
+                  icon: Icons.account_tree_outlined,
+                  label: 'Directory',
+                  selected: directory,
+                  // Touching it again makes something new.
+                  badge: directory ? Icons.add_rounded : null,
+                  onTap: () => directory
+                      ? _create(item)
+                      : ui.showView(MainView.directory),
+                ),
               ),
             ),
             Expanded(
@@ -181,12 +224,16 @@ class _BarItem extends StatelessWidget {
     required this.label,
     required this.selected,
     required this.onTap,
+    this.badge,
   });
 
   final IconData icon;
   final String label;
   final bool selected;
   final VoidCallback onTap;
+
+  /// Shown beside the label.
+  final IconData? badge;
 
   @override
   Widget build(BuildContext context) {
@@ -204,21 +251,40 @@ class _BarItem extends StatelessWidget {
               : hovered
               ? p.hover
               : p.hover.withValues(alpha: 0),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Icon(icon, size: 22, color: foreground),
-              const SizedBox(height: 2),
-              Text(
-                label,
-                maxLines: 1,
-                style: sans(
-                  13,
-                  color: foreground,
-                  weight: selected ? FontWeight.w600 : FontWeight.w400,
+          child: Center(
+            child: Stack(
+              clipBehavior: Clip.none,
+              children: [
+                Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(icon, size: 22, color: foreground),
+                    Text(
+                      label,
+                      maxLines: 1,
+                      style: sans(
+                        12.5,
+                        color: foreground,
+                        weight: selected ? FontWeight.w600 : FontWeight.w400,
+                        height: 1.2,
+                      ),
+                    ),
+                  ],
                 ),
-              ),
-            ],
+                if (badge != null)
+                  Positioned(
+                    top: -3,
+                    right: -22,
+                    child: Glass(
+                      shape: const CircleBorder(),
+                      color: p.active,
+                      width: 20,
+                      height: 20,
+                      child: Icon(badge, size: 15, color: p.onActive),
+                    ),
+                  ),
+              ],
+            ),
           ),
         ),
       ),
