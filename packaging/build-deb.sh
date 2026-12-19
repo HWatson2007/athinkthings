@@ -53,7 +53,7 @@ Recommends: fonts-ubuntu, fonts-noto-cjk
 Description: Schedule manager with a day view and a folder hierarchy
  aThinkThings shows the schedule of a day and keeps tasks in folders.
  Changes to tasks and folders are recorded, and notes keep every revision.
- All data stays on this machine.
+ Data stays on this machine unless sync to a server of your own is turned on.
 CONTROL
 
 mkdir -p build/deb

@@ -1,7 +1,7 @@
 name: athinkthings
-description: "aThinkThings: a local schedule manager for Linux with a day view and a folder-like directory."
+description: "aThinkThings: a schedule manager for Linux with a day view and a folder-like directory, with optional sync between devices."
 publish_to: "none"
-version: 0.4.1
+version: 0.5.0
 
 environment:
   sdk: ^3.14.0

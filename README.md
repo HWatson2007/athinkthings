@@ -125,22 +125,22 @@ items, so a device can be offline for as long as it likes.
 - The theme and time zone are not synced; each device keeps its own.
 
 **Setting up the server.** It is a Cloudflare Worker with a D1 database, which fits the free
-plan. You need a Cloudflare account and Node.js.
+plan. You need a Cloudflare account, Node.js and [pnpm](https://pnpm.io/installation).
 
 ```bash
 cd server
-npm install
-npx wrangler login
-npx wrangler d1 create athinkthings
+pnpm install
+pnpm exec wrangler login
+pnpm exec wrangler d1 create athinkthings
 ```
 
 Put the `database_id` it prints into `server/wrangler.jsonc`, then:
 
 ```bash
-npx wrangler d1 execute athinkthings --remote --file=schema.sql
+pnpm exec wrangler d1 execute athinkthings --remote --file=schema.sql
 openssl rand -hex 32
-npx wrangler secret put SYNC_TOKEN
-npx wrangler deploy
+pnpm exec wrangler secret put SYNC_TOKEN
+pnpm exec wrangler deploy
 ```
 
 The random string from `openssl` is the token: paste it when asked. `deploy` prints the address
@@ -180,10 +180,10 @@ The server has its own tests. They start the Worker on a local copy of D1, so no
 machine.
 
 ```bash
-cd server && npm install && npm test
+cd server && pnpm install && pnpm test
 ```
 
-To run the sync test against a server, start one with `npx wrangler dev --var SYNC_TOKEN:some-long-token`
+To run the sync test against a server, start one with `pnpm exec wrangler dev --var SYNC_TOKEN:some-long-token`
 and set `SYNC_URL` and `SYNC_TOKEN` when running `flutter test test/sync_test.dart`.
 
 The time zone test compares every zone with the output of the system `date` command.

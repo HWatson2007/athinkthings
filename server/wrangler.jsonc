@@ -6,8 +6,8 @@
     {
       "binding": "DB",
       "database_name": "athinkthings",
-      // Replace with the id that `wrangler d1 create athinkthings` prints.
-      "database_id": "00000000-0000-0000-0000-000000000000"
+      // Printed by `wrangler d1 create athinkthings`; not a secret.
+      "database_id": "1a53d0eb-210a-49ef-8af8-b099e3b56b21"
     }
   ]
 }

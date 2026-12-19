@@ -23,7 +23,7 @@ const freePort = () =>
   });
 
 function wrangler(args, options = {}) {
-  return spawn('npx', ['wrangler', ...args], {
+  return spawn('pnpm', ['exec', 'wrangler', ...args], {
     cwd: root,
     env,
     detached: true,

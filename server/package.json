@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "description": "The server the aThinkThings apps sync through: a Cloudflare Worker with a D1 database.",
+  "packageManager": "pnpm@12.30.1",
   "scripts": {
     "dev": "wrangler dev",
     "deploy": "wrangler deploy",
