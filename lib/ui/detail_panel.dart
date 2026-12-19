@@ -14,7 +14,12 @@ import 'widgets.dart';
 
 /// Right-hand panel: title, schedule, note and history.
 class DetailPanel extends StatelessWidget {
-  const DetailPanel({super.key, required this.item, required this.floating});
+  const DetailPanel({
+    super.key,
+    required this.item,
+    required this.floating,
+    this.fullScreen = false,
+  });
 
   static const width = 390.0;
   static const margin = 12.0;
@@ -24,6 +29,9 @@ class DetailPanel extends StatelessWidget {
   /// Whether the panel lies over the list rather than beside it.
   final bool floating;
 
+  /// Whether the panel is the whole screen, with the list hidden behind it.
+  final bool fullScreen;
+
   @override
   Widget build(BuildContext context) {
     final scope = AppScope.of(context);
@@ -31,17 +39,21 @@ class DetailPanel extends StatelessWidget {
     final ui = scope.ui;
     final p = context.palette;
 
+    // Over the list, a blur softens what shows through. Beside it, or with the
+    // list hidden, only the smooth backdrop is behind, where a blur shows
+    // nothing but still takes GPU memory.
+    final overList = floating && !fullScreen;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(0, margin, margin, margin),
+      padding: fullScreen
+          ? const EdgeInsets.all(8)
+          : const EdgeInsets.fromLTRB(0, margin, margin, margin),
       child: Glass(
         shape: squircle(40),
-        color: floating ? p.float : p.sheet,
-        shadow: floating ? p.shadow : null,
-        // Beside the list only the smooth backdrop is behind, where a blur shows
-        // nothing but still takes GPU memory.
+        color: overList ? p.float : p.sheet,
+        shadow: overList ? p.shadow : null,
         blur: true,
-        blurEnabled: floating,
-        width: width,
+        blurEnabled: overList,
+        width: fullScreen ? null : width,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [

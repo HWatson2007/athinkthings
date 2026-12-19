@@ -2,13 +2,23 @@
 library;
 
 import 'dart:math';
+import 'dart:ui' show PointerDeviceKind;
 
+import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'app_state.dart';
 import 'glass.dart';
 import 'theme.dart';
+
+/// Narrower than a phone held upright; the screens then use one column and
+/// less margin.
+bool isCompact(BuildContext context) => MediaQuery.sizeOf(context).width < 600;
+
+/// Whether the screen is touched rather than pointed at. There, nothing may
+/// need a hover, a right click or a drag that a scroll would also start.
+bool get touchScreen => defaultTargetPlatform == TargetPlatform.android;
 
 /// Common hover and click handling.
 class Hoverable extends StatefulWidget {
@@ -22,6 +32,8 @@ class Hoverable extends StatefulWidget {
 
   final Widget Function(BuildContext context, bool hovered) builder;
   final VoidCallback? onTap;
+
+  /// A right click, or a long press on a touch screen.
   final GestureTapUpCallback? onSecondaryTapUp;
 
   /// Outline of the ring shown to keyboard users.
@@ -52,6 +64,15 @@ class _HoverableState extends State<Hoverable> {
         behavior: HitTestBehavior.opaque,
         onTap: widget.onTap,
         onSecondaryTapUp: widget.onSecondaryTapUp,
+        onLongPressStart: widget.onSecondaryTapUp == null
+            ? null
+            : (details) => widget.onSecondaryTapUp!(
+                TapUpDetails(
+                  kind: PointerDeviceKind.touch,
+                  globalPosition: details.globalPosition,
+                  localPosition: details.localPosition,
+                ),
+              ),
         child: DecoratedBox(
           position: DecorationPosition.foreground,
           decoration: ShapeDecoration(
@@ -429,19 +450,37 @@ Future<T?> showGlassDialog<T>(
     ).drive(Tween(begin: 0.95, end: 1)),
     child: child,
   ),
-  pageBuilder: (context, _, _) => Center(
-    child: Padding(
-      padding: const EdgeInsets.all(28),
-      child: Glass(
-        shape: squircle(40),
-        color: context.palette.float,
-        shadow: context.palette.shadow,
-        blur: true,
-        width: width,
-        child: Material(type: MaterialType.transparency, child: child),
+  pageBuilder: (context, _, _) {
+    final screen = MediaQuery.of(context);
+    final margin = isCompact(context) ? 16.0 : 28.0;
+    return SafeArea(
+      // The keyboard must not cover the fields of the dialog.
+      child: AnimatedPadding(
+        duration: const Duration(milliseconds: 100),
+        padding: EdgeInsets.only(bottom: screen.viewInsets.bottom),
+        child: Center(
+          child: Padding(
+            padding: EdgeInsets.all(margin),
+            // Within the screen, in width and height; what does not fit scrolls.
+            child: LayoutBuilder(
+              builder: (context, room) => Glass(
+                shape: squircle(40),
+                color: context.palette.float,
+                shadow: context.palette.shadow,
+                blur: true,
+                width: min(width, room.maxWidth),
+                constraints: BoxConstraints(maxHeight: room.maxHeight),
+                child: Material(
+                  type: MaterialType.transparency,
+                  child: SingleChildScrollView(child: child),
+                ),
+              ),
+            ),
+          ),
+        ),
       ),
-    ),
-  ),
+    );
+  },
 );
 
 typedef MenuEntry = ({String value, IconData icon, String label, bool danger});
@@ -534,7 +573,7 @@ void showToast(BuildContext context, String message, {VoidCallback? onUndo}) {
   messenger.showSnackBar(
     SnackBar(
       behavior: SnackBarBehavior.floating,
-      width: 420,
+      width: min(420, MediaQuery.sizeOf(context).width - 24),
       persist: false,
       duration: const Duration(seconds: 5),
       backgroundColor: Colors.transparent,

@@ -23,9 +23,14 @@ class AThinkThingsApp extends StatefulWidget {
     required this.store,
     this.warning,
     this.sync,
+    this.readSystemZone,
   });
 
   final Store store;
+
+  /// Asks the system which zone it is set to now; null where the zone is read
+  /// once at startup.
+  final Future<String> Function()? readSystemZone;
 
   /// Keeps the data in step with other devices; null where that is not offered.
   final SyncService? sync;
@@ -50,8 +55,11 @@ class _AThinkThingsAppState extends State<AThinkThingsApp> {
     super.initState();
     _lifecycle = AppLifecycleListener(
       onExitRequested: _onExit,
-      // Others may have made changes while this was out of sight.
-      onResume: () => widget.sync?.syncNow(),
+      onResume: _onResume,
+      // A phone may end the app while it is out of sight, with no further
+      // notice. On a desktop, windows lose focus while text is half typed, which
+      // must not be saved as it is.
+      onHide: touchScreen ? _onHide : null,
     );
     _ticker = Timer.periodic(const Duration(seconds: 5), (_) {
       final minute = widget.store.now.millisecondsSinceEpoch ~/ 60000;
@@ -60,6 +68,17 @@ class _AThinkThingsAppState extends State<AThinkThingsApp> {
         _ui.tick();
       }
     });
+  }
+
+  void _onResume() {
+    // Others may have made changes while this was out of sight.
+    widget.sync?.syncNow();
+    widget.readSystemZone?.call().then(widget.store.followSystemZone);
+  }
+
+  void _onHide() {
+    _ui.drafts.flush();
+    widget.sync?.syncNow();
   }
 
   /// Saves pending edits before the window closes, and sends them if it can
@@ -118,7 +137,9 @@ class _Shell extends StatefulWidget {
 }
 
 class _ShellState extends State<_Shell> {
+  final _scaffold = GlobalKey<ScaffoldState>();
   late String? _warning = widget.warning;
+  bool _drawerOpen = false;
 
   @override
   Widget build(BuildContext context) {
@@ -129,6 +150,8 @@ class _ShellState extends State<_Shell> {
     final detail = selected != null && store.isVisible(selected)
         ? selected
         : null;
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final bars = dark ? Brightness.light : Brightness.dark;
 
     // Single-key shortcuts would steal keys from text fields, so all use a modifier.
     return CallbackShortcuts(
@@ -155,60 +178,134 @@ class _ShellState extends State<_Shell> {
       // Unfocused fields hand focus to this scope; it sits inside the shortcuts, so they keep working.
       child: FocusScope(
         autofocus: true,
-        child: Scaffold(
-          body: Column(
-            children: [
-              if (store.error != null)
-                _Banner(message: store.error!, onClose: store.clearError),
-              if (_warning != null)
-                _Banner(
-                  message: _warning!,
-                  onClose: () => setState(() => _warning = null),
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            // One column and a bar at the bottom, as on a phone held upright.
+            final phone = constraints.maxWidth < 600;
+            // Too narrow for three columns: the details float over the list.
+            final floating = constraints.maxWidth < 1180;
+            final keyboard = MediaQuery.viewInsetsOf(context).bottom > 0;
+
+            final view = switch (ui.view) {
+              MainView.schedule => const ScheduleView(),
+              MainView.directory => const DirectoryView(),
+              MainView.trash => const TrashView(),
+            };
+
+            return PopScope(
+              // The back button closes the menu, then the details, then returns
+              // to the schedule, and only then leaves the app. The menu has to
+              // be named here: left to itself, Android takes Back for "leave".
+              canPop:
+                  !phone ||
+                  (!_drawerOpen &&
+                      detail == null &&
+                      ui.view == MainView.schedule),
+              onPopInvokedWithResult: (didPop, _) {
+                if (didPop) return;
+                if (_drawerOpen) {
+                  _scaffold.currentState?.closeDrawer();
+                } else if (detail != null) {
+                  ui.select(null);
+                } else {
+                  ui.showView(MainView.schedule);
+                }
+              },
+              child: AnnotatedRegion<SystemUiOverlayStyle>(
+                value: SystemUiOverlayStyle(
+                  statusBarColor: Colors.transparent,
+                  systemNavigationBarColor: Colors.transparent,
+                  systemNavigationBarDividerColor: Colors.transparent,
+                  systemNavigationBarContrastEnforced: false,
+                  statusBarIconBrightness: bars,
+                  systemNavigationBarIconBrightness: bars,
                 ),
-              Expanded(
-                child: LayoutBuilder(
-                  builder: (context, constraints) {
-                    // Too narrow for three columns: the details float over the list.
-                    final floating = constraints.maxWidth < 1180;
-                    return Stack(
+                child: Scaffold(
+                  key: _scaffold,
+                  onDrawerChanged: (open) => setState(() => _drawerOpen = open),
+                  drawer: phone
+                      ? Drawer(
+                          width: 300,
+                          backgroundColor: Colors.transparent,
+                          elevation: 0,
+                          shape: const RoundedRectangleBorder(),
+                          child: SafeArea(
+                            child: Sidebar(
+                              floating: true,
+                              onNavigate: () =>
+                                  _scaffold.currentState?.closeDrawer(),
+                            ),
+                          ),
+                        )
+                      : null,
+                  bottomNavigationBar: phone && detail == null && !keyboard
+                      ? SafeArea(
+                          top: false,
+                          child: PhoneBar(
+                            onMenu: () => _scaffold.currentState?.openDrawer(),
+                          ),
+                        )
+                      : null,
+                  body: SafeArea(
+                    child: Column(
                       children: [
-                        Positioned.fill(
-                          right: detail != null && !floating
-                              ? DetailPanel.width + DetailPanel.margin
-                              : 0,
-                          child: Row(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                        if (store.error != null)
+                          _Banner(
+                            message: store.error!,
+                            onClose: store.clearError,
+                          ),
+                        if (_warning != null)
+                          _Banner(
+                            message: _warning!,
+                            onClose: () => setState(() => _warning = null),
+                          ),
+                        Expanded(
+                          child: Stack(
                             children: [
-                              const Sidebar(),
-                              Expanded(
-                                child: switch (ui.view) {
-                                  MainView.schedule => const ScheduleView(),
-                                  MainView.directory => const DirectoryView(),
-                                  MainView.trash => const TrashView(),
-                                },
+                              Positioned.fill(
+                                right: detail != null && !floating
+                                    ? DetailPanel.width + DetailPanel.margin
+                                    : 0,
+                                child: phone
+                                    // Hidden, not removed, while the details
+                                    // cover it, so that its scroll position stays.
+                                    ? Offstage(
+                                        offstage: detail != null,
+                                        child: view,
+                                      )
+                                    : Row(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.stretch,
+                                        children: [
+                                          const Sidebar(),
+                                          Expanded(child: view),
+                                        ],
+                                      ),
                               ),
+                              // Same place in the tree either way, so resizing the
+                              // window keeps what is being typed.
+                              if (detail != null)
+                                Positioned(
+                                  top: 0,
+                                  right: 0,
+                                  bottom: 0,
+                                  left: phone ? 0 : null,
+                                  child: DetailPanel(
+                                    item: detail,
+                                    floating: floating,
+                                    fullScreen: phone,
+                                  ),
+                                ),
                             ],
                           ),
                         ),
-                        // Same place in the tree either way, so resizing the
-                        // window keeps what is being typed.
-                        if (detail != null)
-                          Positioned(
-                            top: 0,
-                            right: 0,
-                            bottom: 0,
-                            child: DetailPanel(
-                              item: detail,
-                              floating: floating,
-                            ),
-                          ),
                       ],
-                    );
-                  },
+                    ),
+                  ),
                 ),
               ),
-            ],
-          ),
+            );
+          },
         ),
       ),
     );

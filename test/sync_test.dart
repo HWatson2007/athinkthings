@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:athinkthings/data/item.dart';
@@ -384,6 +385,27 @@ void main() {
     await service.configure(server.address, token);
     expect(server.events, hasLength(2));
   });
+
+  test(
+    'what was sent just as sync was turned off is sent again later',
+    () async {
+      final service = serviceFor(a);
+      await service.configure(server.address, token);
+      server.holdAnswers = Completer<void>();
+      a.store.create(ItemKind.task, 'One');
+      await until(() => server.events.length == 1);
+
+      // The server has it, but has not answered yet.
+      service.turnOff();
+      server.holdAnswers!.complete();
+      await Future<void>.delayed(const Duration(milliseconds: 150));
+
+      expect(a.storage.unpushedCount(), 1);
+      server.holdAnswers = null;
+      await service.configure(server.address, token);
+      expect(a.storage.unpushedCount(), 0);
+    },
+  );
 
   test('remembers the server from one run of the app to the next', () async {
     await serviceFor(a).configure(server.address, token);

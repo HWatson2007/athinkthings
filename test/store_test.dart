@@ -158,6 +158,24 @@ void main() {
     expect(store.zone.name, 'Asia/Shanghai');
   });
 
+  test('follows the zone of the system unless one was chosen', () {
+    final store = open();
+    var notified = 0;
+    store.addListener(() => notified++);
+
+    store.followSystemZone('Europe/Paris');
+    expect(store.zone.name, 'Europe/Paris');
+    expect(notified, 1);
+    store.followSystemZone('Europe/Paris');
+    expect(notified, 1);
+
+    store.setZoneSetting('America/New_York');
+    store.followSystemZone('Asia/Tokyo');
+    expect(store.zone.name, 'America/New_York');
+    store.setZoneSetting(null);
+    expect(store.zone.name, 'Asia/Tokyo');
+  });
+
   test('a folder cannot be moved into itself', () {
     final store = open();
     final a = store.create(ItemKind.folder, 'a')!;

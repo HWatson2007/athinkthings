@@ -9,7 +9,7 @@ import 'item_actions.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
-const _indent = 28.0;
+double _indent(BuildContext context) => isCompact(context) ? 20 : 28;
 const _rowHeight = 50.0;
 
 /// The folder-like hierarchy.
@@ -25,6 +25,7 @@ class DirectoryView extends StatelessWidget {
     final visible = store.visibleItems.toList();
     final folders = visible.where((i) => i.isFolder).length;
     final open = visible.where((i) => !i.isFolder && !i.isDone).length;
+    final margin = isCompact(context) ? 16.0 : 28.0;
 
     final rows = <Widget>[];
     void walk(String? parentId, int depth) {
@@ -57,45 +58,52 @@ class DirectoryView extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Padding(
-              padding: const EdgeInsets.fromLTRB(28, 34, 28, 18),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.end,
+              padding: EdgeInsets.fromLTRB(margin, 34, margin, 18),
+              // The buttons go below the title when there is no room beside it.
+              child: Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.end,
+                spacing: 16,
+                runSpacing: 12,
                 children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'Directory',
-                          style: sans(
-                            FontSize.page,
-                            color: p.ink,
-                            weight: FontWeight.w700,
-                          ),
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Directory',
+                        style: sans(
+                          FontSize.page,
+                          color: p.ink,
+                          weight: FontWeight.w700,
                         ),
-                        const SizedBox(height: 2),
-                        Text(
-                          '${plural(folders, 'folder')}  ·  ${plural(open, 'open task')}',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: sans(FontSize.label, color: p.inkSoft),
-                        ),
-                      ],
-                    ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        '${plural(folders, 'folder')}  ·  ${plural(open, 'open task')}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: sans(FontSize.label, color: p.inkSoft),
+                      ),
+                    ],
                   ),
-                  AppButton(
-                    label: 'Folder',
-                    icon: Icons.create_new_folder_outlined,
-                    height: 48,
-                    onTap: () => ui.startAdding(ItemKind.folder),
-                  ),
-                  const SizedBox(width: 10),
-                  AppButton(
-                    label: 'Task',
-                    icon: Icons.add_rounded,
-                    tone: ButtonTone.primary,
-                    height: 48,
-                    onTap: () => ui.startAdding(ItemKind.task),
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      AppButton(
+                        label: 'Folder',
+                        icon: Icons.create_new_folder_outlined,
+                        height: 48,
+                        onTap: () => ui.startAdding(ItemKind.folder),
+                      ),
+                      const SizedBox(width: 10),
+                      AppButton(
+                        label: 'Task',
+                        icon: Icons.add_rounded,
+                        tone: ButtonTone.primary,
+                        height: 48,
+                        onTap: () => ui.startAdding(ItemKind.task),
+                      ),
+                    ],
                   ),
                 ],
               ),
@@ -105,7 +113,7 @@ class DirectoryView extends StatelessWidget {
               child: _DropZone(
                 folderId: null,
                 builder: (context, active) => Padding(
-                  padding: const EdgeInsets.fromLTRB(28, 0, 28, 24),
+                  padding: EdgeInsets.fromLTRB(margin, 0, margin, 24),
                   child: rows.isEmpty
                       ? const EmptyState(
                           icon: Icons.folder_open_rounded,
@@ -211,7 +219,7 @@ class _TreeRow extends StatelessWidget {
           ? p.glassHover
           : p.glassHover.withValues(alpha: 0),
       height: _rowHeight,
-      padding: EdgeInsets.only(left: 10 + depth * _indent, right: 12),
+      padding: EdgeInsets.only(left: 10 + depth * _indent(context), right: 12),
       child: Row(
         children: [
           SizedBox(
@@ -313,7 +321,9 @@ class _TreeRow extends StatelessWidget {
       ),
     );
 
-    if (renaming) return tile;
+    // A touch screen would start a drag whenever the list is scrolled; there
+    // an item is moved with its menu.
+    if (renaming || touchScreen) return tile;
     return Draggable<String>(
       data: item.id,
       dragAnchorStrategy: pointerDragAnchorStrategy,
@@ -461,7 +471,10 @@ class _NewItemRowState extends State<_NewItemRow> {
       color: p.glassHover,
       shadow: p.accent.withValues(alpha: 0.3),
       height: _rowHeight,
-      padding: EdgeInsets.only(left: 36 + widget.depth * _indent, right: 12),
+      padding: EdgeInsets.only(
+        left: 36 + widget.depth * _indent(context),
+        right: 12,
+      ),
       child: Row(
         children: [
           SizedBox(

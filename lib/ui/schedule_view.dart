@@ -10,7 +10,7 @@ import 'theme.dart';
 import 'widgets.dart';
 
 const _timeColumn = 68.0;
-const _margin = 28.0;
+double _margin(BuildContext context) => isCompact(context) ? 16 : 28;
 
 /// The schedule of one day.
 class ScheduleView extends StatelessWidget {
@@ -22,6 +22,7 @@ class ScheduleView extends StatelessWidget {
     final store = scope.store;
     final date = scope.ui.date;
     final entries = store.agenda(date);
+    final margin = _margin(context);
 
     return Align(
       alignment: Alignment.topCenter,
@@ -31,12 +32,12 @@ class ScheduleView extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Padding(
-              padding: const EdgeInsets.fromLTRB(_margin, 26, _margin, 20),
+              padding: EdgeInsets.fromLTRB(margin, 26, margin, 20),
               child: _Header(entries: entries),
             ),
-            const Padding(
-              padding: EdgeInsets.symmetric(horizontal: _margin),
-              child: _QuickAdd(),
+            Padding(
+              padding: EdgeInsets.symmetric(horizontal: margin),
+              child: const _QuickAdd(),
             ),
             const SizedBox(height: 6),
             Expanded(
@@ -67,6 +68,7 @@ class _Header extends StatelessWidget {
     final ui = scope.ui;
     final p = context.palette;
     final date = ui.date;
+    final compact = isCompact(context);
     final relative = relativeDay(date, store.today);
     final done = entries.where((e) => e.item.isDone).length;
 
@@ -77,60 +79,64 @@ class _Header extends StatelessWidget {
         Text(
           date.day.toString().padLeft(2, '0'),
           style: sans(
-            FontSize.numeral,
+            compact ? 64 : FontSize.numeral,
             color: p.ink,
             weight: FontWeight.w200,
             height: 1,
-            spacing: -3,
+            spacing: compact ? -2 : -3,
           ).copyWith(fontVariations: const [FontVariation('wght', 220)]),
         ),
-        const SizedBox(width: 18),
-        Padding(
-          padding: const EdgeInsets.only(bottom: 7),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  Text(
-                    weekdayName(date),
-                    maxLines: 1,
-                    style: sans(
-                      FontSize.weekday,
-                      color: p.ink,
-                      weight: FontWeight.w600,
-                    ),
-                  ),
-                  if (relative != null) ...[
-                    const SizedBox(width: 10),
-                    Glass(
-                      color: p.accentSoft,
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 3,
+        SizedBox(width: compact ? 12 : 18),
+        Flexible(
+          child: Padding(
+            padding: const EdgeInsets.only(bottom: 7),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                // The tag drops below the weekday when they do not fit together.
+                Wrap(
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: 10,
+                  runSpacing: 4,
+                  children: [
+                    Text(
+                      weekdayName(date),
+                      maxLines: 1,
+                      style: sans(
+                        FontSize.weekday,
+                        color: p.ink,
+                        weight: FontWeight.w600,
                       ),
-                      child: Text(
-                        relative,
-                        maxLines: 1,
-                        style: sans(
-                          FontSize.caption,
-                          color: p.accent,
-                          weight: FontWeight.w600,
+                    ),
+                    if (relative != null)
+                      Glass(
+                        color: p.accentSoft,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 3,
+                        ),
+                        child: Text(
+                          relative,
+                          maxLines: 1,
+                          style: sans(
+                            FontSize.caption,
+                            color: p.accent,
+                            weight: FontWeight.w600,
+                          ),
                         ),
                       ),
-                    ),
                   ],
-                ],
-              ),
-              const SizedBox(height: 4),
-              Text(
-                '${monthName(date)}'
-                '${date.year == store.today.year ? '' : ' ${date.year}'}'
-                '${entries.isEmpty ? '' : '  ·  $done of ${entries.length} done'}',
-                maxLines: 1,
-                style: sans(FontSize.label, color: p.inkSoft),
-              ),
-            ],
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  '${monthName(date)}'
+                  '${date.year == store.today.year ? '' : ' ${date.year}'}'
+                  '${entries.isEmpty ? '' : '  ·  $done of ${entries.length} done'}',
+                  maxLines: 1,
+                  style: sans(FontSize.label, color: p.inkSoft),
+                ),
+              ],
+            ),
           ),
         ),
       ],
@@ -282,7 +288,7 @@ class _Agenda extends StatelessWidget {
     if (nowAt < 0) nowAt = timed.length;
 
     return ListView(
-      padding: const EdgeInsets.fromLTRB(_margin, 0, _margin, 28),
+      padding: EdgeInsets.fromLTRB(_margin(context), 0, _margin(context), 28),
       children: [
         if (allDay.isNotEmpty) ...[
           const SectionLabel('All day'),

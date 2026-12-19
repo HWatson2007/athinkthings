@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -34,6 +35,9 @@ class FakeServer {
 
   /// Answers every GET with this instead.
   Object? pullOverride;
+
+  /// While set, a POST is taken in but not answered until this completes.
+  Completer<void>? holdAnswers;
 
   int get port => _http.port;
 
@@ -84,6 +88,7 @@ class FakeServer {
         added++;
       }
     }
+    await holdAnswers?.future;
     return send(200, {'added': added});
   }
 }

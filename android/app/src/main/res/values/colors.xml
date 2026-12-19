@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The canvas of the app (lib/ui/theme.dart), so that starting it does not flash another colour. -->
+    <color name="canvas">#ECEEF4</color>
+</resources>

@@ -1,7 +1,7 @@
 name: athinkthings
-description: "aThinkThings: a schedule manager for Linux with a day view and a folder-like directory, with optional sync between devices."
+description: "aThinkThings: a schedule manager for Linux and Android with a day view and a folder-like directory, with optional sync between devices."
 publish_to: "none"
-version: 0.5.0
+version: 0.6.0
 
 environment:
   sdk: ^3.14.0
@@ -19,3 +19,6 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+  assets:
+    # Time zone rules for Android, which has no zoneinfo directory; see tool/pack_zones.dart.
+    - assets/zoneinfo.bin

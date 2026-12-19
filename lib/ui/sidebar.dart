@@ -10,9 +10,17 @@ import 'theme.dart';
 import 'widgets.dart';
 
 class Sidebar extends StatelessWidget {
-  const Sidebar({super.key});
+  const Sidebar({super.key, this.onNavigate, this.floating = false});
 
   static const width = 264.0;
+
+  /// Called after a place has been chosen, so that a drawer can close.
+  final VoidCallback? onNavigate;
+
+  /// Whether the sidebar lies over the screen, as a drawer, instead of beside
+  /// it. Over the screen it blurs what is behind, which would otherwise show
+  /// through the text.
+  final bool floating;
 
   @override
   Widget build(BuildContext context) {
@@ -20,6 +28,10 @@ class Sidebar extends StatelessWidget {
     final store = scope.store;
     final ui = scope.ui;
     final p = context.palette;
+    void go(VoidCallback navigate) {
+      navigate();
+      onNavigate?.call();
+    }
 
     final (themeIcon, themeLabel, nextTheme) = switch (store.theme) {
       ThemeSetting.system => (
@@ -43,7 +55,9 @@ class Sidebar extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(12, 12, 0, 12),
       child: Glass(
         shape: squircle(40),
-        color: p.sheet,
+        color: floating ? p.float : p.sheet,
+        shadow: floating ? p.shadow : null,
+        blur: floating,
         width: width,
         padding: const EdgeInsets.fromLTRB(12, 18, 12, 12),
         child: Column(
@@ -56,7 +70,7 @@ class Sidebar extends StatelessWidget {
               label: 'Schedule',
               shortcut: 'Ctrl 1',
               selected: ui.view == MainView.schedule,
-              onTap: () => ui.showView(MainView.schedule),
+              onTap: () => go(() => ui.showView(MainView.schedule)),
             ),
             const SizedBox(height: 6),
             _NavItem(
@@ -64,7 +78,7 @@ class Sidebar extends StatelessWidget {
               label: 'Directory',
               shortcut: 'Ctrl 2',
               selected: ui.view == MainView.directory,
-              onTap: () => ui.showView(MainView.directory),
+              onTap: () => go(() => ui.showView(MainView.directory)),
             ),
             const SizedBox(height: 18),
             // The calendar scrolls when the window is short.
@@ -75,7 +89,7 @@ class Sidebar extends StatelessWidget {
                   today: store.today,
                   selected: ui.view == MainView.schedule ? ui.date : null,
                   marked: store.scheduledDates,
-                  onSelect: ui.showDate,
+                  onSelect: (date) => go(() => ui.showDate(date)),
                   onMonth: ui.showMonth,
                 ),
               ),
@@ -84,7 +98,7 @@ class Sidebar extends StatelessWidget {
               icon: Icons.delete_outline_rounded,
               label: 'Trash',
               selected: ui.view == MainView.trash,
-              onTap: () => ui.showView(MainView.trash),
+              onTap: () => go(() => ui.showView(MainView.trash)),
             ),
             const SizedBox(height: 10),
             if (scope.sync != null) ...[
@@ -105,6 +119,107 @@ class Sidebar extends StatelessWidget {
               ],
             ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+/// The bar at the bottom of a phone: the two main views, and the menu with
+/// the calendar, the trash and the settings.
+class PhoneBar extends StatelessWidget {
+  const PhoneBar({super.key, required this.onMenu});
+
+  final VoidCallback onMenu;
+
+  @override
+  Widget build(BuildContext context) {
+    final ui = AppScope.of(context).ui;
+    final p = context.palette;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 4, 12, 10),
+      child: Glass(
+        color: p.sheet,
+        height: 66,
+        padding: const EdgeInsets.all(6),
+        child: Row(
+          children: [
+            Expanded(
+              child: _BarItem(
+                icon: Icons.today_outlined,
+                label: 'Schedule',
+                selected: ui.view == MainView.schedule,
+                onTap: () => ui.showView(MainView.schedule),
+              ),
+            ),
+            Expanded(
+              child: _BarItem(
+                icon: Icons.account_tree_outlined,
+                label: 'Directory',
+                selected: ui.view == MainView.directory,
+                onTap: () => ui.showView(MainView.directory),
+              ),
+            ),
+            Expanded(
+              child: _BarItem(
+                icon: Icons.menu_rounded,
+                label: ui.view == MainView.trash ? 'Trash' : 'More',
+                selected: ui.view == MainView.trash,
+                onTap: onMenu,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _BarItem extends StatelessWidget {
+  const _BarItem({
+    required this.icon,
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final foreground = selected ? p.onSolid : p.inkSoft;
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: label,
+      child: Hoverable(
+        onTap: onTap,
+        builder: (context, hovered) => Glass(
+          color: selected
+              ? p.solid
+              : hovered
+              ? p.hover
+              : p.hover.withValues(alpha: 0),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(icon, size: 22, color: foreground),
+              const SizedBox(height: 2),
+              Text(
+                label,
+                maxLines: 1,
+                style: sans(
+                  13,
+                  color: foreground,
+                  weight: selected ? FontWeight.w600 : FontWeight.w400,
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );

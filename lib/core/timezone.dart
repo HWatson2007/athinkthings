@@ -1,14 +1,18 @@
-/// Reads the system's IANA time zone database directly (TZif, RFC 8536).
+/// Reads the IANA time zone database directly (TZif, RFC 8536).
 ///
-/// Zone rules are updated with the system's tzdata package; none are bundled.
+/// Where the system has one (Linux), its zone rules are used and are updated
+/// with its tzdata package. Elsewhere the rules come from a [ZoneArchive] that
+/// ships with the app.
 ///
 /// A wall-clock time is held in the fields of a `DateTime.utc(...)`; it is not a real UTC instant.
 library;
 
+import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
 import 'civil_date.dart';
+import 'zone_archive.dart';
 
 class Zone {
   Zone._(
@@ -251,9 +255,17 @@ class _DayRule {
 }
 
 class ZoneDatabase {
-  ZoneDatabase({this.root = '/usr/share/zoneinfo'});
+  ZoneDatabase({String root = '/usr/share/zoneinfo'})
+    : _file = ((name) {
+        final file = File('$root/$name');
+        return file.existsSync() ? file.readAsBytesSync() : null;
+      });
 
-  final String root;
+  /// Reads the rules from [archive], for systems without a zoneinfo directory.
+  ZoneDatabase.bundled(ZoneArchive archive) : _file = archive.read;
+
+  /// The content of a file of the zoneinfo directory, or null if it is absent.
+  final Uint8List? Function(String name) _file;
   final _cache = <String, Zone?>{};
   List<String>? _names;
 
@@ -264,12 +276,14 @@ class ZoneDatabase {
     // Names may come from the data file; validate them so nothing outside the database is read.
     if (!_validName.hasMatch(name)) return null;
     try {
-      return Zone.parse(name, File('$root/$name').readAsBytesSync());
+      final bytes = _file(name);
+      if (bytes != null) return Zone.parse(name, bytes);
     } on Exception {
-      return name == 'UTC' ? Zone.fixed('UTC') : null;
+      // Treated like a missing file.
     } on RangeError {
       return null;
     }
+    return name == 'UTC' ? Zone.fixed('UTC') : null;
   });
 
   /// Zone names offered to the user.
@@ -278,9 +292,11 @@ class ZoneDatabase {
   List<String> _loadNames() {
     final names = <String>{'UTC'};
     for (final table in ['zone.tab', 'zone1970.tab']) {
-      final file = File('$root/$table');
-      if (!file.existsSync()) continue;
-      for (final line in file.readAsLinesSync()) {
+      final bytes = _file(table);
+      if (bytes == null) continue;
+      for (final line in const LineSplitter().convert(
+        utf8.decode(bytes, allowMalformed: true),
+      )) {
         if (line.startsWith('#')) continue;
         final columns = line.split('\t');
         if (columns.length >= 3) names.add(columns[2]);
@@ -312,6 +328,23 @@ class ZoneDatabase {
       if (find(name) != null) return name;
     } on FileSystemException {
       // Use UTC.
+    }
+    return 'UTC';
+  }
+
+  /// The zone to use for a name an operating system reported, which may be a
+  /// zone of this database, a fixed offset such as `GMT+08:00`, or nothing.
+  String zoneNamed(String? reported) {
+    if (reported == null) return 'UTC';
+    if (find(reported) != null) return reported;
+    final offset = RegExp(r'^(?:GMT|UTC)([+-])(\d{1,2})(?::?00)?$')
+        .firstMatch(reported);
+    if (offset != null) {
+      // Etc/GMT+5 is five hours *behind* Greenwich.
+      final hours = int.parse(offset[2]!);
+      if (hours == 0) return 'UTC';
+      final name = 'Etc/GMT${offset[1] == '+' ? '-' : '+'}$hours';
+      if (find(name) != null) return name;
     }
     return 'UTC';
   }

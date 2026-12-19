@@ -118,11 +118,14 @@ Future<void> pumpApp(
   Store store, {
   Size size = const Size(1280, 800),
   SyncService? sync,
+  Future<String> Function()? readSystemZone,
 }) async {
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
-  await tester.pumpWidget(AThinkThingsApp(store: store, sync: sync));
+  await tester.pumpWidget(
+    AThinkThingsApp(store: store, sync: sync, readSystemZone: readSystemZone),
+  );
   await tester.pumpAndSettle();
 }
 

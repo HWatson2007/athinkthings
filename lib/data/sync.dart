@@ -280,6 +280,9 @@ class SyncService extends ChangeNotifier {
       await _send(config, 'POST', config.events, {
         'events': [for (final event in batch) event.toJson()],
       });
+      // Sync was turned off or pointed elsewhere meanwhile; what was sent went
+      // to a server this no longer talks to, and the next one has not got it.
+      if (!identical(config, _config)) return;
       _storage.markPushed([for (final event in batch) event.id]);
     }
   }

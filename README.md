@@ -1,6 +1,6 @@
 # aThinkThings
 
-A schedule manager for the Linux desktop, written in Flutter (Dart). Data stays on your machine unless you turn on [sync](#sync).
+A schedule manager for the Linux desktop and for Android phones, written in Flutter (Dart). Data stays on your device unless you turn on [sync](#sync).
 
 ## Running
 
@@ -38,10 +38,37 @@ from `pubspec.yaml`. A package built on one distribution release may not run on 
 
 To uninstall, run `sudo apt remove athinkthings`. Your data is left in place.
 
+## Android
+
+The same app runs on Android 8 (API 26) and later. On a screen narrower than 600 dp it has one
+column with a bar at the bottom (**Schedule**, **Directory**, **More**); **More** opens the menu
+with the calendar, the trash, sync, the time zone and the theme. Tap a task to open its details,
+and use Back to close them. Press and hold a row in the directory for its menu (rename, move,
+delete, add inside a folder); on a touch screen there is no dragging, so items are moved with
+**Move to…**.
+
+You need the Android SDK (`flutter doctor` checks it). The first build downloads Gradle and the
+Android NDK, which is large and takes several minutes. To build an APK for current phones (64-bit
+ARM):
+
+```bash
+flutter build apk --release --target-platform android-arm64
+```
+
+The result is `build/app/outputs/flutter-apk/app-release.apk`. Copy it to the phone and open it
+(allow installing from that source when asked). The package is signed with the debug key of the
+machine that built it, because the app is not distributed through a store; an update can only be
+installed over the version it replaces if it was built on the same machine, otherwise uninstall
+first (the data is then gone, so turn on [sync](#sync) beforehand).
+
+On the phone the data is kept in the app's private storage, which no other app can read. Android's
+own cloud backup is switched off for the app, because it would copy the sync token. Use sync to
+keep the data safe and to move it to another phone.
+
 ## Fonts
 
 The UI uses Ubuntu Sans (shipped with Ubuntu) and falls back to the system default font when it is
-not installed.
+not installed, as it is not on Android, where the system font is used.
 
 ## Rendering
 
@@ -79,13 +106,17 @@ has a line diff and can be restored. Restoring creates a new revision and keeps 
 - Every operation on a task or folder records when it happened (UTC) and the time zone in use.
 - A **timed entry** is a fixed instant. Changing time zone converts its time, and possibly its date.
 - An **all-day entry** is only a date and does not move between time zones.
-- Zone rules are read from the system's `/usr/share/zoneinfo` and update with the system.
+- Zone rules are read from the system's `/usr/share/zoneinfo` and update with the system. Android
+  has no such directory, so the app ships its own copy (`assets/zoneinfo.bin`, made by
+  `dart run tool/pack_zones.dart` from a system's zoneinfo) and takes the name of the current zone
+  from the phone. Its rules are as old as the release; the zone is looked up again whenever the
+  app comes back to the front, so travelling is followed.
 
 ## Data
 
 Data is kept in a SQLite database, `~/.local/share/athinkthings/athinkthings.db` by default
 (following `XDG_DATA_HOME`). The `ATHINKTHINGS_DATA_DIR` environment variable overrides the
-directory.
+directory. On Android it is in the app's private folder.
 
 | Table | Contents |
 | --- | --- |
@@ -144,7 +175,7 @@ pnpm exec wrangler deploy
 ```
 
 The random string from `openssl` is the token: paste it when asked. `deploy` prints the address
-of the server. In the app, open **Sync** at the bottom left, enter the address and the token,
+of the server. In the app, open **Sync** at the bottom left (on a phone, under **More**), enter the address and the token,
 and press Turn on. Use the same address and token on every device. Without a token set the
 server refuses everything.
 
@@ -170,6 +201,9 @@ lib/ui/     the interface
 test/       unit and widget tests
 server/     the sync server (a Cloudflare Worker) and its tests
 packaging/  icon, menu entry and the Debian package script
+android/    the Android app around it: the host channel (data folder, time zone), icon, manifest
+assets/     time zone rules for Android
+tool/       the script that makes them
 ```
 
 ```bash

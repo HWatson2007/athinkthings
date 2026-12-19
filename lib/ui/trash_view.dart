@@ -15,6 +15,7 @@ class TrashView extends StatelessWidget {
     final store = AppScope.of(context).store;
     final p = context.palette;
     final items = store.deletedItems;
+    final margin = isCompact(context) ? 16.0 : 28.0;
 
     return Align(
       alignment: Alignment.topCenter,
@@ -24,7 +25,7 @@ class TrashView extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Padding(
-              padding: const EdgeInsets.fromLTRB(28, 34, 28, 18),
+              padding: EdgeInsets.fromLTRB(margin, 34, margin, 18),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -52,7 +53,7 @@ class TrashView extends StatelessWidget {
                       hint: 'Deleted tasks and folders appear here',
                     )
                   : ListView.builder(
-                      padding: const EdgeInsets.fromLTRB(28, 0, 28, 24),
+                      padding: EdgeInsets.fromLTRB(margin, 0, margin, 24),
                       itemCount: items.length,
                       itemBuilder: (context, i) {
                         final item = items[i];

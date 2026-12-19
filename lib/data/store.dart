@@ -34,7 +34,9 @@ class Store extends ChangeNotifier {
 
   final Storage _storage;
   final ZoneDatabase zones;
-  final String systemZoneName;
+
+  /// The zone the operating system is set to; see [followSystemZone].
+  String systemZoneName;
   final DateTime Function() _clock;
 
   final _items = <String, Item>{};
@@ -65,6 +67,14 @@ class Store extends ChangeNotifier {
   String? get zoneSetting => _zoneSetting;
 
   ThemeSetting get theme => _theme;
+
+  /// Notes that the operating system now uses the zone [name], as when a phone
+  /// travels. It only matters while no zone has been chosen by hand.
+  void followSystemZone(String name) {
+    if (name == systemZoneName) return;
+    systemZoneName = name;
+    notifyListeners();
+  }
 
   Zone get zone =>
       (_zoneSetting == null ? null : zones.find(_zoneSetting!)) ??
