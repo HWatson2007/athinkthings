@@ -5,6 +5,13 @@ import 'dart:math';
 import 'dart:ui' show PointerDeviceKind;
 
 import 'package:flutter/foundation.dart' show defaultTargetPlatform;
+import 'package:flutter/gestures.dart'
+    show
+        GestureBinding,
+        PointerCancelEvent,
+        PointerMoveEvent,
+        PointerUpEvent,
+        kTouchSlop;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -24,6 +31,27 @@ double barClearance(BuildContext context) =>
 /// Whether the screen is touched rather than pointed at. There, nothing may
 /// need a hover, a right click or a drag that a scroll would also start.
 bool get touchScreen => defaultTargetPlatform == TargetPlatform.android;
+
+/// Touching anywhere but the field lets go of it, and so closes the keyboard.
+/// Flutter does this by itself on a desktop, not on a phone, where a field
+/// would otherwise keep the keyboard until the page is left. It waits for the
+/// finger to lift, and does nothing if it moved: scrolling the page, or the
+/// note in the details, must not close the keyboard.
+void dropFocus(PointerDownEvent down) {
+  final router = GestureBinding.instance.pointerRouter;
+  void watch(PointerEvent event) {
+    if (event is PointerMoveEvent) {
+      if ((event.position - down.position).distance <= kTouchSlop) return;
+    } else if (event is PointerUpEvent) {
+      FocusManager.instance.primaryFocus?.unfocus();
+    } else if (event is! PointerCancelEvent) {
+      return;
+    }
+    router.removeRoute(down.pointer, watch);
+  }
+
+  router.addRoute(down.pointer, watch);
+}
 
 /// Common hover and click handling.
 class Hoverable extends StatefulWidget {
@@ -482,6 +510,7 @@ class _CommitFieldState extends State<CommitField> {
   Widget build(BuildContext context) => CallbackShortcuts(
     bindings: {const SingleActivator(LogicalKeyboardKey.escape): _revert},
     child: TextField(
+      onTapOutside: dropFocus,
       controller: _controller,
       focusNode: _focus,
       style: widget.style,

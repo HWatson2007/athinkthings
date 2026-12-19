@@ -289,6 +289,7 @@ class _QuickAddState extends State<_QuickAdd> {
             const SizedBox(width: 16),
             Expanded(
               child: TextField(
+                onTapOutside: dropFocus,
                 key: const ValueKey('quick-add'),
                 controller: _controller,
                 focusNode: _focus,

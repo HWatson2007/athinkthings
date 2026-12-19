@@ -212,6 +212,7 @@ class _SyncDialogState extends State<_SyncDialog> {
           const SizedBox(width: 12),
           Expanded(
             child: TextField(
+              onTapOutside: dropFocus,
               key: key,
               controller: controller,
               obscureText: obscure,

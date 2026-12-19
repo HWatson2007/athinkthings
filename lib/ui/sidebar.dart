@@ -218,6 +218,11 @@ class PhoneBar extends StatelessWidget {
   }
 }
 
+/// The mark on the chosen Directory item. The chosen item is white in both
+/// themes, so the mark cannot take the accent colour, which is white in the
+/// dark one.
+const _badgeColor = Color(0xFFF5871F);
+
 class _BarItem extends StatelessWidget {
   const _BarItem({
     required this.icon,
@@ -277,10 +282,10 @@ class _BarItem extends StatelessWidget {
                     right: -22,
                     child: Glass(
                       shape: const CircleBorder(),
-                      color: p.active,
+                      color: _badgeColor,
                       width: 20,
                       height: 20,
-                      child: Icon(badge, size: 15, color: p.onActive),
+                      child: Icon(badge, size: 15, color: Colors.white),
                     ),
                   ),
               ],

@@ -456,6 +456,7 @@ class _NoteEditorState extends State<_NoteEditor> {
             shadow: focused ? p.accent.withValues(alpha: 0.28) : null,
             padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
             child: TextField(
+              onTapOutside: dropFocus,
               key: const ValueKey('note'),
               controller: _controller,
               focusNode: _focus,

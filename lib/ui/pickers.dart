@@ -395,6 +395,7 @@ class _ZonePickerState extends State<_ZonePicker> {
                   const SizedBox(width: 12),
                   Expanded(
                     child: TextField(
+                      onTapOutside: dropFocus,
                       autofocus: true,
                       style: sans(FontSize.body, color: p.ink),
                       decoration: bareInput(

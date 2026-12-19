@@ -257,9 +257,15 @@ class _ShellState extends State<_Shell> {
                             onClose: () => setState(() => _warning = null),
                           ),
                         Expanded(
+                          // Every child has a key. The bar and the frosted strip
+                          // come and go (with the keyboard, say); without keys the
+                          // ones after them would take over each other's place
+                          // and be rebuilt from nothing, taking with them what is
+                          // being typed in the details.
                           child: Stack(
                             children: [
                               Positioned.fill(
+                                key: const ValueKey('page'),
                                 right: detail != null && !floating
                                     ? DetailPanel.width + DetailPanel.margin
                                     : 0,
@@ -284,6 +290,7 @@ class _ShellState extends State<_Shell> {
                               // readable.
                               if (phone && inset > 0)
                                 Positioned(
+                                  key: const ValueKey('frost'),
                                   left: 0,
                                   right: 0,
                                   bottom: 0,
@@ -316,10 +323,11 @@ class _ShellState extends State<_Shell> {
                                         _scaffold.currentState?.openDrawer(),
                                   ),
                                 ),
-                              // Same place in the tree either way, so resizing the
-                              // window keeps what is being typed.
+                              // Same key either way, so resizing the window keeps
+                              // what is being typed.
                               if (detail != null)
                                 Positioned(
+                                  key: const ValueKey('details'),
                                   top: 0,
                                   right: 0,
                                   bottom: phone ? inset : 0,

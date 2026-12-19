@@ -619,6 +619,7 @@ class _NewItemRowState extends State<_NewItemRow> with WidgetsBindingObserver {
                 const SingleActivator(LogicalKeyboardKey.escape): _cancel,
               },
               child: TextField(
+                onTapOutside: dropFocus,
                 key: const ValueKey('new-item'),
                 controller: _controller,
                 focusNode: _focus,

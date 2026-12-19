@@ -410,6 +410,107 @@ void main() {
     expect(tester.getRect(find.text('Undo')).right, lessThan(phone.width));
   });
 
+  phoneTest(
+    'a field in the details keeps its focus when the keyboard comes up',
+    (tester) async {
+      store.create(ItemKind.task, 'Alpha', schedule: AllDay(today));
+      await pumpApp(tester, store, size: phone);
+      // System buttons below the screen, which the keyboard covers.
+      tester.view.padding = const FakeViewPadding(bottom: 48);
+      tester.view.viewPadding = const FakeViewPadding(bottom: 48);
+      addTearDown(tester.view.resetPadding);
+      addTearDown(tester.view.resetViewPadding);
+      addTearDown(tester.view.resetViewInsets);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Alpha'));
+      await tester.pumpAndSettle();
+
+      final note = find.byKey(const ValueKey('note'));
+      await tester.scrollUntilVisible(
+        note,
+        120,
+        scrollable: find
+            .descendant(
+              of: find.byType(DetailPanel),
+              matching: find.byType(Scrollable),
+            )
+            .first,
+      );
+      await tester.tap(note);
+      await tester.pumpAndSettle();
+      EditableText field() => tester.widget<EditableText>(
+        find.descendant(of: note, matching: find.byType(EditableText)),
+      );
+      expect(field().focusNode.hasFocus, isTrue);
+
+      // The keyboard takes the room, and with it the padding for the buttons.
+      tester.view.viewInsets = const FakeViewPadding(bottom: 300);
+      tester.view.padding = FakeViewPadding.zero;
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('note')), findsOneWidget);
+      expect(field().focusNode.hasFocus, isTrue);
+      expect(tester.testTextInput.isVisible, isTrue);
+    },
+  );
+
+  phoneTest('touching elsewhere closes the keyboard, scrolling does not', (
+    tester,
+  ) async {
+    for (var i = 0; i < 20; i++) {
+      store.create(ItemKind.task, 'Task $i', schedule: AllDay(today));
+    }
+    await pumpApp(tester, store, size: phone);
+    final field = find.byKey(const ValueKey('quick-add'));
+    await tester.tap(field);
+    await tester.pumpAndSettle();
+    expect(tester.testTextInput.isVisible, isTrue);
+
+    // Moving the finger over the list is scrolling.
+    await tester.drag(find.byType(ListView), const Offset(0, -200));
+    await tester.pumpAndSettle();
+    expect(tester.testTextInput.isVisible, isTrue);
+
+    // A tap on the page, which is no field, lets go.
+    await tester.tapAt(const Offset(180, 40));
+    await tester.pumpAndSettle();
+    expect(tester.testTextInput.isVisible, isFalse);
+    expect(
+      tester
+          .widget<EditableText>(
+            find.descendant(of: field, matching: find.byType(EditableText)),
+          )
+          .focusNode
+          .hasFocus,
+      isFalse,
+    );
+  });
+
+  phoneTest('touching elsewhere ends the new item in the directory', (
+    tester,
+  ) async {
+    await pumpApp(tester, store, size: phone);
+    final directory = find.descendant(
+      of: find.byType(PhoneBar),
+      matching: find.text('Directory'),
+    );
+    await tester.tap(directory);
+    await tester.pumpAndSettle();
+    await tester.tap(directory);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('New task'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('new-item')), findsOneWidget);
+    expect(tester.testTextInput.isVisible, isTrue);
+
+    await tester.enterText(find.byKey(const ValueKey('new-item')), 'Tea');
+    await tester.tapAt(const Offset(180, 60));
+    await tester.pumpAndSettle();
+    // What was typed is kept, and the field is gone with the keyboard.
+    expect(store.visibleItems.single.title, 'Tea');
+    expect(find.byKey(const ValueKey('new-item')), findsNothing);
+    expect(tester.testTextInput.isVisible, isFalse);
+  });
+
   phoneTest('a note is saved when the app goes out of sight', (tester) async {
     store.create(ItemKind.task, 'Alpha', schedule: AllDay(today));
     await pumpApp(tester, store, size: phone);
