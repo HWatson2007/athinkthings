@@ -395,142 +395,61 @@ class _EntryRow extends StatelessWidget {
     final ui = scope.ui;
     final p = context.palette;
     final item = entry.item;
-    final selected = ui.selectedId == item.id;
     final compact = isCompact(context);
+    final completed = item.completedAt;
 
-    Color fill(bool hovered) => selected
-        ? Color.alphaBlend(p.accentSoft, p.glass)
-        : hovered
-        ? p.glassHover
-        : p.glass;
-
-    if (compact) {
-      // No column for the time: the capsule takes the whole width and shows
-      // the time at its end.
-      return Padding(
-        key: ValueKey(item.id),
-        padding: const EdgeInsets.symmetric(vertical: 4),
-        child: Hoverable(
-          onTap: () => ui.select(item.id),
-          builder: (context, hovered) => Glass(
-            shape: squircle(33),
-            color: fill(hovered),
-            constraints: const BoxConstraints(minHeight: 66),
-            padding: const EdgeInsets.fromLTRB(10, 9, 18, 9),
-            child: Row(
-              children: [
-                CheckDot(
-                  size: 32,
-                  done: item.isDone,
-                  onTap: () => store.setDone(item.id, !item.isDone),
-                ),
-                const SizedBox(width: 10),
-                Expanded(child: _EntryText(item)),
-                if (entry.minutes != null) ...[
-                  const SizedBox(width: 10),
-                  Text(
-                    clock(entry.minutes!),
-                    style: mono(
-                      FontSize.body,
-                      color: item.isDone ? p.inkFaint : p.ink,
-                      weight: FontWeight.w500,
-                    ),
-                  ),
-                ],
-              ],
-            ),
-          ),
-        ),
-      );
-    }
+    final capsule = TaskCapsule(
+      title: item.title,
+      struck: item.isDone,
+      meta: [
+        if (completed != null)
+          'Done ${stamp(completed, store.zone, store.today, inline: true)}',
+        if (item.parentId != null) store.pathLabel(item.parentId),
+        if (item.note.trim().isNotEmpty) item.note.trim().split('\n').first,
+      ],
+      leading: CheckDot(
+        size: 32,
+        done: item.isDone,
+        onTap: () => store.setDone(item.id, !item.isDone),
+      ),
+      // With no column for the time, the capsule shows it at its end.
+      trailing: compact && entry.minutes != null
+          ? Text(
+              clock(entry.minutes!),
+              style: mono(
+                FontSize.body,
+                color: item.isDone ? p.inkFaint : p.ink,
+                weight: FontWeight.w500,
+              ),
+            )
+          : null,
+      selected: ui.selectedId == item.id,
+      onTap: () => ui.select(item.id),
+    );
 
     return Padding(
       key: ValueKey(item.id),
       padding: const EdgeInsets.symmetric(vertical: 4),
-      child: Row(
-        children: [
-          SizedBox(
-            width: _timeColumn,
-            child: Padding(
-              padding: const EdgeInsets.only(left: 6),
-              child: Text(
-                entry.minutes == null ? '' : clock(entry.minutes!),
-                style: mono(
-                  FontSize.body,
-                  color: item.isDone ? p.inkFaint : p.ink,
-                ),
-              ),
-            ),
-          ),
-          Expanded(
-            child: Hoverable(
-              onTap: () => ui.select(item.id),
-              builder: (context, hovered) => Glass(
-                color: fill(hovered),
-                constraints: const BoxConstraints(minHeight: 66),
-                padding: const EdgeInsets.fromLTRB(13, 9, 24, 9),
-                child: Row(
-                  children: [
-                    CheckDot(
-                      size: 32,
-                      done: item.isDone,
-                      onTap: () => store.setDone(item.id, !item.isDone),
+      child: compact
+          ? capsule
+          : Row(
+              children: [
+                SizedBox(
+                  width: _timeColumn,
+                  child: Padding(
+                    padding: const EdgeInsets.only(left: 6),
+                    child: Text(
+                      entry.minutes == null ? '' : clock(entry.minutes!),
+                      style: mono(
+                        FontSize.body,
+                        color: item.isDone ? p.inkFaint : p.ink,
+                      ),
                     ),
-                    const SizedBox(width: 14),
-                    Expanded(child: _EntryText(item)),
-                  ],
+                  ),
                 ),
-              ),
+                Expanded(child: capsule),
+              ],
             ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _EntryText extends StatelessWidget {
-  const _EntryText(this.item);
-
-  final Item item;
-
-  @override
-  Widget build(BuildContext context) {
-    final store = AppScope.of(context).store;
-    final p = context.palette;
-    final firstNoteLine = item.note.trim().split('\n').first;
-    final completed = item.completedAt;
-    final meta = [
-      if (completed != null)
-        'Done ${stamp(completed, store.zone, store.today, inline: true)}',
-      if (item.parentId != null) store.pathLabel(item.parentId),
-      if (firstNoteLine.isNotEmpty) firstNoteLine,
-    ];
-
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        StruckText(
-          item.title,
-          maxLines: 2,
-          struck: item.isDone,
-          lineColor: p.inkFaint,
-          style: sans(
-            FontSize.title,
-            color: item.isDone ? p.inkFaint : p.ink,
-            weight: FontWeight.w500,
-            height: 1.35,
-          ),
-        ),
-        if (meta.isNotEmpty)
-          Text(
-            meta.join('  ·  '),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: sans(FontSize.caption, color: p.inkFaint),
-          ),
-      ],
     );
   }
 }

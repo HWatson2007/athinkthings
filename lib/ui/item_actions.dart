@@ -1,4 +1,4 @@
-/// Actions shared by the directory and the detail panel.
+/// Actions shared by the directory, the trash and the detail panel.
 library;
 
 import 'package:material_ui/material_ui.dart';
@@ -28,4 +28,11 @@ void deleteItem(BuildContext context, Item item) {
     'Deleted “${item.title}”',
     onUndo: () => store.restore(item.id),
   );
+}
+
+/// Brings a deleted item back, after keeping what was just typed for it.
+void restoreItem(BuildContext context, Item item) {
+  final scope = AppScope.of(context);
+  if (!scope.ui.drafts.flush()) return;
+  scope.store.restore(item.id);
 }

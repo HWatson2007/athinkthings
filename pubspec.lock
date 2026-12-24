@@ -115,11 +115,10 @@ packages:
   g1455:
     dependency: "direct main"
     description:
-      path: "."
-      ref: b3084eac1102e40b3b9038886eac393bb3e3b055
-      resolved-ref: b3084eac1102e40b3b9038886eac393bb3e3b055
-      url: "https://github.com/PlugFox/g1455.git"
-    source: git
+      name: g1455
+      sha256: f7e3bfa551b20c9207874d1c5cf24336c57f2551c854e5262bc798a7e43209f1
+      url: "https://pub.dev"
+    source: hosted
     version: "0.5.0"
   glob:
     dependency: transitive

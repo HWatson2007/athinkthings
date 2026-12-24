@@ -35,23 +35,9 @@ class Sidebar extends StatelessWidget {
       onNavigate?.call();
     }
 
-    final (themeIcon, themeLabel, nextTheme) = switch (store.theme) {
-      ThemeSetting.system => (
-        Icons.brightness_auto_outlined,
-        'Appearance: system',
-        ThemeSetting.light,
-      ),
-      ThemeSetting.light => (
-        Icons.light_mode_outlined,
-        'Appearance: light',
-        ThemeSetting.dark,
-      ),
-      ThemeSetting.dark => (
-        Icons.dark_mode_outlined,
-        'Appearance: dark',
-        ThemeSetting.system,
-      ),
-    };
+    final (themeIcon, themeName, nextTheme) = themeChoice(store.theme);
+    // Turned wide with the More page open, the schedule is shown.
+    final onSchedule = ui.view == MainView.schedule || ui.view == MainView.more;
 
     return Padding(
       padding: const EdgeInsets.fromLTRB(12, 12, 0, 12),
@@ -59,8 +45,7 @@ class Sidebar extends StatelessWidget {
         shape: squircle(40),
         color: floating ? p.float : p.sheet,
         shadow: floating ? p.shadow : null,
-        liquid: floating,
-        lift: 1,
+        blur: floating,
         width: width,
         padding: const EdgeInsets.fromLTRB(12, 18, 12, 12),
         child: Column(
@@ -72,7 +57,7 @@ class Sidebar extends StatelessWidget {
               icon: Icons.today_outlined,
               label: 'Schedule',
               shortcut: 'Ctrl 1',
-              selected: ui.view == MainView.schedule,
+              selected: onSchedule,
               onTap: () => go(() => ui.showView(MainView.schedule)),
             ),
             const SizedBox(height: 6),
@@ -90,7 +75,7 @@ class Sidebar extends StatelessWidget {
                 child: MiniCalendar(
                   month: ui.month,
                   today: store.today,
-                  selected: ui.view == MainView.schedule ? ui.date : null,
+                  selected: onSchedule ? ui.date : null,
                   marked: store.scheduledDates,
                   onSelect: (date) => go(() => ui.showDate(date)),
                   onMonth: ui.showMonth,
@@ -110,11 +95,11 @@ class Sidebar extends StatelessWidget {
             ],
             Row(
               children: [
-                Expanded(child: _ZoneButton(store: store)),
+                Expanded(child: ZoneButton(store: store)),
                 const SizedBox(width: 8),
                 IconAction(
                   icon: themeIcon,
-                  tooltip: themeLabel,
+                  tooltip: 'Appearance: $themeName',
                   size: 54,
                   filled: true,
                   onTap: () => store.setTheme(nextTheme),
@@ -128,8 +113,9 @@ class Sidebar extends StatelessWidget {
   }
 }
 
-/// The bar at the bottom of a phone: the two main views, and the menu with
-/// the calendar, the trash and the settings.
+/// The bar at the bottom of a phone: the two main views, and More, with the
+/// calendar, the trash and the settings. On Android that is a page like the
+/// other two; a narrow desktop window opens the sidebar as a drawer.
 class PhoneBar extends StatelessWidget {
   const PhoneBar({super.key, required this.onMenu});
 
@@ -182,14 +168,15 @@ class PhoneBar extends StatelessWidget {
           ),
           (
             icon: Icons.menu_rounded,
-            label: ui.view == MainView.trash ? 'Trash' : 'More',
+            // With a drawer the trash has no page it is part of.
+            label: ui.view == MainView.trash && !touchScreen ? 'Trash' : 'More',
             badge: null,
           ),
         ],
         selected: switch (ui.view) {
           MainView.schedule => 0,
           MainView.directory => 1,
-          MainView.trash => 2,
+          MainView.trash || MainView.more => 2,
         },
         onTap: (index, bounds) {
           switch (index) {
@@ -200,7 +187,7 @@ class PhoneBar extends StatelessWidget {
             case 1:
               ui.showView(MainView.directory);
             default:
-              onMenu();
+              touchScreen ? ui.showView(MainView.more) : onMenu();
           }
         },
       ),
@@ -298,8 +285,22 @@ class _NavItem extends StatelessWidget {
   }
 }
 
-class _ZoneButton extends StatelessWidget {
-  const _ZoneButton({required this.store});
+/// The icon and name of a theme setting, and the one that follows it.
+(IconData, String, ThemeSetting) themeChoice(
+  ThemeSetting theme,
+) => switch (theme) {
+  ThemeSetting.system => (
+    Icons.brightness_auto_outlined,
+    'system',
+    ThemeSetting.light,
+  ),
+  ThemeSetting.light => (Icons.light_mode_outlined, 'light', ThemeSetting.dark),
+  ThemeSetting.dark => (Icons.dark_mode_outlined, 'dark', ThemeSetting.system),
+};
+
+/// The time zone in use, which it also changes.
+class ZoneButton extends StatelessWidget {
+  const ZoneButton({super.key, required this.store});
 
   final Store store;
 

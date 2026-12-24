@@ -19,6 +19,7 @@ class MiniCalendar extends StatelessWidget {
     required this.onSelect,
     required this.onMonth,
     this.marked = const {},
+    this.large = false,
   });
 
   /// Any day of the month on display.
@@ -28,6 +29,9 @@ class MiniCalendar extends StatelessWidget {
   final Set<CivilDate> marked;
   final ValueChanged<CivilDate> onSelect;
   final ValueChanged<CivilDate> onMonth;
+
+  /// Taller days and larger figures, for a finger on a page of its own.
+  final bool large;
 
   @override
   Widget build(BuildContext context) {
@@ -55,13 +59,13 @@ class MiniCalendar extends StatelessWidget {
             IconAction(
               icon: Icons.chevron_left_rounded,
               tooltip: 'Previous month',
-              size: 32,
+              size: large ? 44 : 32,
               onTap: () => onMonth(first.addMonths(-1)),
             ),
             IconAction(
               icon: Icons.chevron_right_rounded,
               tooltip: 'Next month',
-              size: 32,
+              size: large ? 44 : 32,
               onTap: () => onMonth(first.addMonths(1)),
             ),
           ],
@@ -106,11 +110,11 @@ class MiniCalendar extends StatelessWidget {
       onTap: () => onSelect(date),
       focusShape: const CircleBorder(),
       builder: (context, hovered) => SizedBox(
-        height: 34,
+        height: large ? 44 : 34,
         child: Center(
           child: Container(
-            width: 33,
-            height: 33,
+            width: large ? 40 : 33,
+            height: large ? 40 : 33,
             decoration: BoxDecoration(
               color: isSelected
                   ? p.active
@@ -125,14 +129,14 @@ class MiniCalendar extends StatelessWidget {
                 Text(
                   '${date.day}',
                   style: sans(
-                    14,
+                    large ? 16 : 14,
                     color: color,
                     weight: isToday ? FontWeight.w700 : FontWeight.w400,
                   ),
                 ),
                 if (marked.contains(date))
                   Positioned(
-                    bottom: 3,
+                    bottom: large ? 5 : 3,
                     child: Container(
                       width: 4,
                       height: 4,

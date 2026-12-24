@@ -1,7 +1,12 @@
 // Liquid glass on Android: mostly the drop that slides between the items of the
 // bar at the bottom of a phone.
 import 'package:athinkthings/data/store.dart';
+import 'package:athinkthings/ui/glass.dart';
+import 'package:athinkthings/ui/more_view.dart';
 import 'package:athinkthings/ui/sidebar.dart';
+import 'package:flutter/gestures.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:g1455/g1455.dart';
 import 'package:material_ui/material_ui.dart';
@@ -97,18 +102,18 @@ void main() {
     },
   );
 
-  onPlatform('the drop visits More and comes back', TargetPlatform.android, (
+  onPlatform('the drop goes to More and stays', TargetPlatform.android, (
     tester,
   ) async {
     await pumpApp(tester, store, size: phone);
     await tester.pumpAndSettle();
-    final from = dropAt(tester);
+    final to = tester.getCenter(item('More')).dx;
     await tester.tap(item('More'));
     await tester.pumpAndSettle();
-    expect(find.byType(Sidebar), findsOneWidget);
-    expect(dropAt(tester), moreOrLessEquals(from, epsilon: 0.5));
+    expect(find.byType(MoreView), findsOneWidget);
+    expect(dropAt(tester), moreOrLessEquals(to, epsilon: 0.5));
     expect(drop(tester), 0);
-    expect(chosen(tester, 'Schedule'), isTrue);
+    expect(chosen(tester, 'More'), isTrue);
   });
 
   onPlatform(
@@ -147,6 +152,71 @@ void main() {
     },
   );
 
+  // A phone may have a mouse and a keyboard too, and a desktop window may be as
+  // narrow as a phone.
+  final both = TargetPlatformVariant({
+    TargetPlatform.android,
+    TargetPlatform.linux,
+  });
+
+  onPlatform('a mouse over an item of the bar is shown', TargetPlatform.linux, (
+    tester,
+  ) async {
+    await pumpApp(tester, store, size: phone);
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer(location: Offset.zero);
+    addTearDown(mouse.removePointer);
+    Color fill() {
+      final glass = find.ancestor(
+        of: item('Directory'),
+        matching: find.byType(Glass),
+      );
+      return tester.widget<Glass>(glass.first).color!;
+    }
+
+    expect(fill().a, 0);
+    await mouse.moveTo(tester.getCenter(item('Directory')));
+    await tester.pumpAndSettle();
+    expect(fill().a, greaterThan(0));
+    expect(
+      RendererBinding.instance.mouseTracker.debugDeviceActiveCursor(1),
+      SystemMouseCursors.click,
+    );
+  });
+
+  testWidgets('the bar can be used from the keyboard', variant: both, (
+    tester,
+  ) async {
+    await pumpApp(tester, store, size: phone);
+    bool focused(String label) =>
+        Focus.of(tester.element(item(label))).hasPrimaryFocus;
+    for (var i = 0; i < 40 && !focused('Directory'); i++) {
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.pump();
+    }
+    expect(focused('Directory'), isTrue, reason: 'Tab reaches it');
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    expect(chosen(tester, 'Directory'), isTrue);
+    // Chosen, it makes something new, as when touched again.
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    expect(find.text('New folder'), findsOneWidget);
+  });
+
+  testWidgets('another mouse button chooses nothing', variant: both, (
+    tester,
+  ) async {
+    await pumpApp(tester, store, size: phone);
+    await tester.tap(
+      item('Directory'),
+      buttons: kSecondaryButton,
+      kind: PointerDeviceKind.mouse,
+    );
+    await tester.pumpAndSettle();
+    expect(chosen(tester, 'Schedule'), isTrue);
+  });
+
   onPlatform('the desktop keeps the plain bar', TargetPlatform.linux, (
     tester,
   ) async {
@@ -157,5 +227,10 @@ void main() {
     await tester.tap(item('Directory'));
     await tester.pump();
     expect(chosen(tester, 'Directory'), isTrue);
+    // Its window has a drawer for the rest, not the phone's page.
+    await tester.tap(item('More'));
+    await tester.pumpAndSettle();
+    expect(find.byType(Sidebar), findsOneWidget);
+    expect(find.byType(MoreView), findsNothing);
   });
 }

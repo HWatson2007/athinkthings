@@ -109,9 +109,9 @@ class Glass extends StatelessWidget {
   /// [blur], this must not change while the widget is alive.
   final bool liquid;
 
-  /// How many layers of glass a [liquid] surface can lie over, such as 1 for the
-  /// drawer over the bar, so that the glass under it shows through it. Surfaces
-  /// of one layer do not see each other.
+  /// How many layers of glass a [liquid] surface can lie over, such as a menu
+  /// over the bar, so that the glass under it shows through it. Surfaces of one
+  /// layer do not see each other.
   final int lift;
 
   final double? width;

@@ -4,6 +4,7 @@ import 'package:athinkthings/data/store.dart';
 import 'package:athinkthings/data/sync.dart';
 import 'package:athinkthings/ui/detail_panel.dart';
 import 'package:athinkthings/ui/glass.dart';
+import 'package:athinkthings/ui/more_view.dart';
 import 'package:athinkthings/ui/sidebar.dart';
 import 'package:athinkthings/ui/widgets.dart';
 import 'package:flutter/rendering.dart';
@@ -211,9 +212,20 @@ void main() {
     expect(find.byType(TextField), findsOneWidget);
   });
 
-  phoneTest('the menu holds the rest, and closes after a choice', (
-    tester,
-  ) async {
+  Finder inBar(String label) =>
+      find.descendant(of: find.byType(PhoneBar), matching: find.text(label));
+
+  /// Whether the bar has [label] as the chosen item.
+  bool chosen(WidgetTester tester, String label) => tester
+      .widgetList<Semantics>(
+        find.descendant(
+          of: find.byType(PhoneBar),
+          matching: find.byType(Semantics),
+        ),
+      )
+      .any((s) => s.properties.label == label && s.properties.selected == true);
+
+  phoneTest('More is a page with the rest', (tester) async {
     final sync = SyncService(
       store: store,
       storage: storage,
@@ -222,42 +234,128 @@ void main() {
     addTearDown(sync.dispose);
     await pumpApp(tester, store, size: phone, sync: sync);
 
-    await tester.tap(find.text('More'));
+    await tester.tap(inBar('More'));
     await tester.pumpAndSettle();
-    expect(find.byType(Sidebar), findsOneWidget);
+    expect(find.byType(MoreView), findsOneWidget);
+    expect(find.byType(Sidebar), findsNothing);
+    expect(tester.state<ScaffoldState>(find.byType(Scaffold)).hasDrawer, false);
+    expect(chosen(tester, 'More'), isTrue);
     expect(find.text('Not set up'), findsOneWidget);
     expect(find.text('November 2026'), findsOneWidget);
+    expect(find.text('Shanghai'), findsOneWidget);
 
-    await tester.tap(find.text('Trash').last);
+    await tester.tap(find.text('Appearance'));
     await tester.pumpAndSettle();
-    expect(find.byType(Sidebar), findsNothing);
-    expect(find.text('Trash is empty'), findsOneWidget);
+    expect(find.text('Light'), findsOneWidget);
 
     // A day chosen in the calendar shows that day.
-    await tester.tap(
-      find.descendant(of: find.byType(PhoneBar), matching: find.text('Trash')),
-    );
-    await tester.pumpAndSettle();
     await tester.tap(find.text('25').first);
     await tester.pumpAndSettle();
-    expect(find.byType(Sidebar), findsNothing);
+    expect(find.byType(MoreView), findsNothing);
     expect(find.text('Wednesday'), findsOneWidget);
+    expect(chosen(tester, 'Schedule'), isTrue);
   });
 
-  phoneTest('Back closes the menu before anything else', (tester) async {
+  phoneTest('the trash is part of More, and Back returns there', (
+    tester,
+  ) async {
     await pumpApp(tester, store, size: phone);
-    await tester.tap(find.text('Directory'));
+    await tester.tap(inBar('More'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('More'));
+
+    Future<void> openTrash() async {
+      await tester.tap(find.text('Trash'));
+      await tester.pumpAndSettle();
+      expect(find.text('Trash is empty'), findsOneWidget);
+      expect(chosen(tester, 'More'), isTrue);
+    }
+
+    await openTrash();
+    await back(tester);
+    expect(find.byType(MoreView), findsOneWidget);
+
+    await openTrash();
+    await tester.tap(inBar('More'));
     await tester.pumpAndSettle();
-    expect(find.byType(Sidebar), findsOneWidget);
+    expect(find.byType(MoreView), findsOneWidget);
 
     await back(tester);
-    expect(find.byType(Sidebar), findsNothing);
-    // Still where it was; one more Back goes on to the schedule.
-    expect(find.text('The directory is empty'), findsOneWidget);
-    await back(tester);
     expect(find.text('Nothing scheduled for this day'), findsOneWidget);
+    expect(await tester.binding.handlePopRoute(), isFalse);
+  });
+
+  phoneTest('a deleted task is added to and restored on a phone', (
+    tester,
+  ) async {
+    final alpha = store.create(ItemKind.task, 'Alpha')!;
+    final folder = store.create(ItemKind.folder, 'Old things')!;
+    store.delete(alpha.id);
+    store.delete(folder.id);
+    await pumpApp(tester, store, size: const Size(320, 640));
+    await tester.tap(inBar('More'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Trash'));
+    await tester.pumpAndSettle();
+    expect(find.byType(TaskCapsule), findsNWidgets(2));
+
+    await tester.tap(find.text('Alpha'));
+    await tester.pumpAndSettle();
+    expect(tester.getSize(find.byType(DetailPanel)).width, 320);
+    final added = find.byKey(const ValueKey('note-add'));
+    await tester.enterText(added, 'why it went');
+    // Back closes the details, keeping what was typed, then leaves the trash.
+    await back(tester);
+    expect(find.byType(DetailPanel), findsNothing);
+    expect(alpha.note, 'why it went');
+    expect(find.textContaining('why it went'), findsOneWidget);
+
+    // A folder is held in the same way.
+    await tester.tap(find.text('Old things'));
+    await tester.pumpAndSettle();
+    expect(added, findsOneWidget);
+    expect(find.byType(CommitField), findsNothing);
+    await back(tester);
+
+    await tester.longPress(find.text('Alpha'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Restore'));
+    await tester.pumpAndSettle();
+    expect(store.isVisible(alpha), isTrue);
+    expect(find.byType(TaskCapsule), findsOneWidget);
+    await back(tester);
+    expect(find.byType(MoreView), findsOneWidget);
+  });
+
+  phoneTest('turning the phone on More shows the schedule, and back', (
+    tester,
+  ) async {
+    await pumpApp(tester, store, size: phone);
+    await tester.tap(inBar('More'));
+    await tester.pumpAndSettle();
+
+    tester.view.physicalSize = const Size(850, 390);
+    await tester.pumpAndSettle();
+    expect(find.byType(Sidebar), findsOneWidget);
+    expect(find.byType(MoreView), findsNothing);
+    expect(find.text('Nothing scheduled for this day'), findsOneWidget);
+
+    tester.view.physicalSize = phone;
+    await tester.pumpAndSettle();
+    expect(find.byType(MoreView), findsOneWidget);
+  });
+
+  phoneTest('the More page fits the narrowest phone', (tester) async {
+    await pumpApp(tester, store, size: const Size(320, 640));
+    await tester.tap(inBar('More'));
+    await tester.pumpAndSettle();
+    expect(find.byType(MoreView), findsOneWidget);
+    // Every entry can be brought above the bar.
+    await tester.drag(find.byType(ListView), const Offset(0, -1000));
+    await tester.pumpAndSettle();
+    expect(
+      tester.getRect(find.text('Appearance')).bottom,
+      lessThan(tester.getTopLeft(find.byType(PhoneBar)).dy),
+    );
   });
 
   phoneTest('tasks and folders are made from the Directory item', (
@@ -396,10 +494,10 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('sync-address')), findsNothing);
 
-    // The menu is still open behind it; a tap on the dimmed rest closes it.
-    await tester.tapAt(const Offset(340, 400));
+    // The page is still behind it.
+    expect(find.byType(MoreView), findsOneWidget);
+    await tester.tap(inBar('Schedule'));
     await tester.pumpAndSettle();
-    expect(find.byType(Sidebar), findsNothing);
 
     // The message after deleting, with Undo.
     await tester.tap(find.text('Alpha'));

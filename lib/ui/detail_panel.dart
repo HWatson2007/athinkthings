@@ -12,7 +12,8 @@ import 'pickers.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
-/// Right-hand panel: title, schedule, note and history.
+/// Right-hand panel: title, schedule, note and history. A deleted item is shown
+/// as it is, and only its note can be added to.
 class DetailPanel extends StatelessWidget {
   const DetailPanel({
     super.key,
@@ -38,6 +39,13 @@ class DetailPanel extends StatelessWidget {
     final store = scope.store;
     final ui = scope.ui;
     final p = context.palette;
+    final deleted = !store.isVisible(item);
+    final titleStyle = sans(
+      FontSize.heading,
+      color: p.ink,
+      weight: FontWeight.w600,
+      height: 1.3,
+    );
 
     // Over the list, a blur softens what shows through. Beside it, or with the
     // list hidden, only the smooth backdrop is behind, where a blur shows
@@ -69,19 +77,20 @@ class DetailPanel extends StatelessWidget {
                       style: sans(FontSize.caption, color: p.inkFaint),
                     ),
                   ),
-                  if (ui.view != MainView.directory)
+                  if (!deleted && ui.view != MainView.directory)
                     IconAction(
                       icon: Icons.account_tree_outlined,
                       tooltip: 'Show in directory',
                       size: 40,
                       onTap: () => ui.reveal(item.id),
                     ),
-                  IconAction(
-                    icon: Icons.delete_outline_rounded,
-                    tooltip: 'Delete',
-                    size: 40,
-                    onTap: () => deleteItem(context, item),
-                  ),
+                  if (!deleted)
+                    IconAction(
+                      icon: Icons.delete_outline_rounded,
+                      tooltip: 'Delete',
+                      size: 40,
+                      onTap: () => deleteItem(context, item),
+                    ),
                   IconAction(
                     icon: Icons.close_rounded,
                     tooltip: 'Close (Esc)',
@@ -117,29 +126,28 @@ class DetailPanel extends StatelessWidget {
                             child: CheckDot(
                               size: 30,
                               done: item.isDone,
-                              onTap: () => store.setDone(item.id, !item.isDone),
+                              onTap: deleted
+                                  ? null
+                                  : () => store.setDone(item.id, !item.isDone),
                             ),
                           ),
                         Expanded(
                           child: Padding(
                             padding: const EdgeInsets.only(top: 2),
-                            child: CommitField(
-                              key: const ValueKey('detail-title'),
-                              value: item.title,
-                              maxLines: null,
-                              style: sans(
-                                FontSize.heading,
-                                color: p.ink,
-                                weight: FontWeight.w600,
-                                height: 1.3,
-                              ),
-                              onCommit: (text) =>
-                                  text.trim().isEmpty ||
-                                  store.rename(
-                                    item.id,
-                                    text.replaceAll('\n', ' '),
+                            child: deleted
+                                ? Text(item.title, style: titleStyle)
+                                : CommitField(
+                                    key: const ValueKey('detail-title'),
+                                    value: item.title,
+                                    maxLines: null,
+                                    style: titleStyle,
+                                    onCommit: (text) =>
+                                        text.trim().isEmpty ||
+                                        store.rename(
+                                          item.id,
+                                          text.replaceAll('\n', ' '),
+                                        ),
                                   ),
-                            ),
                           ),
                         ),
                       ],
@@ -152,6 +160,8 @@ class DetailPanel extends StatelessWidget {
                         'Created ${stamp(item.createdAt, store.zone, store.today, inline: true)}',
                         if (item.completedAt != null)
                           'Done ${stamp(item.completedAt!, store.zone, store.today, inline: true)}',
+                        if (item.deletedAt != null)
+                          'Deleted ${stamp(item.deletedAt!, store.zone, store.today, inline: true)}',
                       ].join('\n'),
                       style: sans(
                         FontSize.caption,
@@ -160,6 +170,28 @@ class DetailPanel extends StatelessWidget {
                       ),
                     ),
                   ),
+                  if (deleted)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(8, 0, 8, 16),
+                      child: Row(
+                        children: [
+                          AppButton(
+                            label: 'Restore',
+                            icon: Icons.restore_rounded,
+                            tone: ButtonTone.primary,
+                            height: 46,
+                            onTap: () => restoreItem(context, item),
+                          ),
+                          const SizedBox(width: 14),
+                          Expanded(
+                            child: Text(
+                              'Until then, only lines can be added to its notes.',
+                              style: sans(FontSize.caption, color: p.inkSoft),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
                   Glass(
                     shape: squircle(30),
                     padding: const EdgeInsets.symmetric(
@@ -168,20 +200,26 @@ class DetailPanel extends StatelessWidget {
                     ),
                     child: Column(
                       children: [
-                        if (!item.isFolder) _ScheduleRows(item: item),
+                        if (!item.isFolder)
+                          _ScheduleRows(item: item, fixed: deleted),
                         _Property(
                           icon: Icons.folder_outlined,
                           label: 'Folder',
                           child: _PropertyButton(
                             text: store.pathLabel(item.parentId),
-                            onTap: () => moveItem(context, item),
+                            onTap: deleted
+                                ? null
+                                : () => moveItem(context, item),
                           ),
                         ),
                       ],
                     ),
                   ),
                   const SectionLabel('Notes'),
-                  _NoteEditor(item: item),
+                  if (deleted)
+                    _NoteAppender(item: item)
+                  else
+                    _NoteEditor(item: item),
                   const SectionLabel('History'),
                   Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 12),
@@ -198,9 +236,12 @@ class DetailPanel extends StatelessWidget {
 }
 
 class _ScheduleRows extends StatelessWidget {
-  const _ScheduleRows({required this.item});
+  const _ScheduleRows({required this.item, required this.fixed});
 
   final Item item;
+
+  /// Whether the schedule is only shown.
+  final bool fixed;
 
   @override
   Widget build(BuildContext context) {
@@ -222,28 +263,31 @@ class _ScheduleRows extends StatelessWidget {
                       ? 'Not scheduled'
                       : longDate(local.date, store.today),
                   muted: local == null,
-                  onTap: () async {
-                    final date = await pickDate(
-                      context,
-                      today: store.today,
-                      selected: local?.date,
-                    );
-                    if (date == null) return;
-                    // The time may have just been edited elsewhere, so read it again.
-                    final current = item.schedule;
-                    store.setSchedule(
-                      item.id,
-                      store.scheduleFor(
-                        date,
-                        current == null
-                            ? null
-                            : store.localize(current).minutes,
-                      ),
-                    );
-                  },
+                  onTap: fixed
+                      ? null
+                      : () async {
+                          final date = await pickDate(
+                            context,
+                            today: store.today,
+                            selected: local?.date,
+                          );
+                          if (date == null) return;
+                          // The time may have just been edited elsewhere, so
+                          // read it again.
+                          final current = item.schedule;
+                          store.setSchedule(
+                            item.id,
+                            store.scheduleFor(
+                              date,
+                              current == null
+                                  ? null
+                                  : store.localize(current).minutes,
+                            ),
+                          );
+                        },
                 ),
               ),
-              if (local != null)
+              if (local != null && !fixed)
                 IconAction(
                   icon: Icons.close_rounded,
                   tooltip: 'Unschedule',
@@ -253,7 +297,16 @@ class _ScheduleRows extends StatelessWidget {
             ],
           ),
         ),
-        if (local != null)
+        if (local != null && fixed)
+          _Property(
+            icon: Icons.schedule_rounded,
+            label: 'Time',
+            child: _PropertyButton(
+              text: local.minutes == null ? 'All day' : clock(local.minutes!),
+              onTap: null,
+            ),
+          ),
+        if (local != null && !fixed)
           _Property(
             icon: Icons.schedule_rounded,
             label: 'Time',
@@ -342,27 +395,33 @@ class _PropertyButton extends StatelessWidget {
   });
 
   final String text;
-  final VoidCallback onTap;
+
+  /// Null where the value cannot be changed; it is then plain text.
+  final VoidCallback? onTap;
   final bool muted;
 
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
+    final label = Text(
+      text,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: sans(FontSize.label, color: muted ? p.inkFaint : p.ink),
+    );
+    const inset = EdgeInsets.symmetric(horizontal: 14, vertical: 8);
     return Align(
       alignment: Alignment.centerLeft,
-      child: Hoverable(
-        onTap: onTap,
-        builder: (context, hovered) => Glass(
-          color: hovered ? p.hover : p.well,
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-          child: Text(
-            text,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: sans(FontSize.label, color: muted ? p.inkFaint : p.ink),
-          ),
-        ),
-      ),
+      child: onTap == null
+          ? Padding(padding: inset, child: label)
+          : Hoverable(
+              onTap: onTap,
+              builder: (context, hovered) => Glass(
+                color: hovered ? p.hover : p.well,
+                padding: inset,
+                child: label,
+              ),
+            ),
     );
   }
 }
@@ -491,6 +550,142 @@ class _NoteEditorState extends State<_NoteEditor> {
                 if (_dirty)
                   AppButton(
                     label: 'Save',
+                    tone: ButtonTone.primary,
+                    onTap: _save,
+                  ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// The note of a deleted item: what is there stays as it is, and lines can be
+/// added at its end. Each addition is a revision.
+class _NoteAppender extends StatefulWidget {
+  const _NoteAppender({required this.item});
+
+  final Item item;
+
+  @override
+  State<_NoteAppender> createState() => _NoteAppenderState();
+}
+
+class _NoteAppenderState extends State<_NoteAppender> {
+  final _controller = TextEditingController();
+  final _focus = FocusNode();
+  Drafts? _drafts;
+
+  bool get _dirty => _controller.text.trim().isNotEmpty;
+
+  @override
+  void initState() {
+    super.initState();
+    _focus.addListener(_focusChanged);
+    _controller.addListener(() => setState(() {}));
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _drafts?.remove(_save);
+    _drafts = AppScope.of(context).ui.drafts..add(_save);
+  }
+
+  bool _save() {
+    if (!_dirty) return true;
+    final added = _controller.text.trimRight();
+    final note = widget.item.note;
+    final between = note.isEmpty || note.endsWith('\n') ? '' : '\n';
+    final store = AppScope.of(context).store;
+    if (!store.setNote(widget.item.id, '$note$between$added')) return false;
+    _controller.clear();
+    return true;
+  }
+
+  void _focusChanged() {
+    // What was added cannot be taken back, so a line half typed is not added
+    // just because the window lost focus.
+    if (!_focus.hasFocus && mounted && !windowInactive()) _save();
+    if (mounted) setState(() {});
+  }
+
+  @override
+  void dispose() {
+    _drafts?.remove(_save);
+    _focus.removeListener(_focusChanged);
+    _focus.dispose();
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final note = widget.item.note;
+    final style = sans(FontSize.body, color: p.ink, height: 1.55);
+    const inset = EdgeInsets.symmetric(horizontal: 20, vertical: 16);
+
+    return CallbackShortcuts(
+      bindings: {
+        const SingleActivator(LogicalKeyboardKey.keyS, control: true): _save,
+        const SingleActivator(LogicalKeyboardKey.enter, control: true): _save,
+        const SingleActivator(LogicalKeyboardKey.escape): _focus.unfocus,
+      },
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (note.isNotEmpty) ...[
+            Glass(
+              shape: squircle(30),
+              color: p.well,
+              padding: inset,
+              child: Text(note, style: style),
+            ),
+            const SizedBox(height: 8),
+          ],
+          Glass(
+            shape: squircle(30),
+            color: _focus.hasFocus ? p.glassHover : p.glass,
+            shadow: _focus.hasFocus ? p.accent.withValues(alpha: 0.28) : null,
+            padding: inset,
+            child: TextField(
+              onTapOutside: dropFocus,
+              key: const ValueKey('note-add'),
+              controller: _controller,
+              focusNode: _focus,
+              minLines: 1,
+              maxLines: 8,
+              style: style,
+              decoration: bareInput(context, hint: 'Add a line…'),
+            ),
+          ),
+          const SizedBox(height: 10),
+          SizedBox(
+            height: 42,
+            child: Row(
+              children: [
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text(
+                    !_dirty
+                        ? 'Added to the end of the note'
+                        : touchScreen
+                        ? 'Not added yet'
+                        : 'Not added yet  ·  Ctrl+S',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: sans(
+                      FontSize.caption,
+                      color: _dirty ? p.accent : p.inkFaint,
+                    ),
+                  ),
+                ),
+                if (_dirty)
+                  AppButton(
+                    label: 'Add',
                     tone: ButtonTone.primary,
                     onTap: _save,
                   ),

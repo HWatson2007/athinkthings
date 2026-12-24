@@ -164,7 +164,9 @@ class _HistoryListState extends State<HistoryList> {
                   if (expanded && diff != null) ...[
                     const SizedBox(height: 8),
                     _DiffBox(diff),
-                    if (version!.text != widget.item.note) ...[
+                    // Not while deleted: its note can only be added to.
+                    if (version!.text != widget.item.note &&
+                        store.isVisible(widget.item)) ...[
                       const SizedBox(height: 8),
                       AppButton(
                         label: 'Restore version ${version.number}',

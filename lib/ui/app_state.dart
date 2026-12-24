@@ -8,7 +8,8 @@ import '../data/item.dart';
 import '../data/store.dart';
 import '../data/sync.dart';
 
-enum MainView { schedule, directory, trash }
+/// [more] is the page an Android phone has in place of the sidebar.
+enum MainView { schedule, directory, trash, more }
 
 /// Edits not yet saved. They are written before leaving the current screen.
 class Drafts {

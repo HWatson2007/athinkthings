@@ -263,10 +263,107 @@ void main() {
     expect(find.text('Work'), findsNothing);
     await tester.tap(find.text('Trash'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Restore'));
-    await tester.pumpAndSettle();
+    await menu('Work', 'Restore');
     expect(store.isVisible(folder), isTrue);
     expect(storage.events.map((e) => e.type), contains(EventType.restore));
+  });
+
+  appTest('trash: a deleted task can be read, and only added to', (
+    tester,
+  ) async {
+    final folder = store.create(ItemKind.folder, 'Work')!;
+    final report = store.create(
+      ItemKind.task,
+      'Report',
+      parentId: folder.id,
+      schedule: store.scheduleFor(today, 570),
+    )!;
+    store.setNote(report.id, 'first');
+    store.delete(report.id);
+    await pumpApp(tester, store);
+    await tester.tap(find.text('Trash'));
+    await tester.pumpAndSettle();
+    expect(find.byType(TaskCapsule), findsOneWidget);
+    expect(find.textContaining('from Work  ·  first'), findsOneWidget);
+
+    // The dot shows the state and checks nothing: touching it opens the item.
+    await tester.tap(find.byType(CheckDot));
+    await tester.pumpAndSettle();
+    expect(report.isDone, isFalse);
+    expect(find.byType(DetailPanel), findsOneWidget);
+
+    // Nothing to type into but the new lines, and nothing that changes it.
+    expect(find.byType(CommitField), findsNothing);
+    expect(note, findsNothing);
+    expect(find.byType(TextField), findsOneWidget);
+    for (final action in ['Delete', 'Show in directory', 'Unschedule']) {
+      expect(find.byTooltip(action), findsNothing, reason: action);
+    }
+    await tester.tap(find.text('09:30').last);
+    await tester.tap(find.text('Work').last);
+    await tester.pumpAndSettle();
+    expect(find.byType(Dialog), findsNothing);
+    await tester.tap(find.byType(CheckDot).last);
+    await tester.pumpAndSettle();
+    expect(report.isDone, isFalse);
+
+    final added = find.byKey(const ValueKey('note-add'));
+    await tester.enterText(added, 'second\nthird\n\n');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Add'));
+    await tester.pumpAndSettle();
+    expect(report.note, 'first\nsecond\nthird');
+    expect(tester.widget<TextField>(added).controller!.text, isEmpty);
+    expect(store.noteVersions(report.id), hasLength(2));
+
+    // Going back to an older note would take lines away.
+    await tester.ensureVisible(find.text('View diff').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('View diff').last);
+    await tester.pumpAndSettle();
+    expect(find.text('Hide'), findsOneWidget);
+    expect(find.textContaining('Restore version'), findsNothing);
+
+    // Lines still in the box are kept by closing.
+    await tester.ensureVisible(added);
+    await tester.pumpAndSettle();
+    await tester.enterText(added, 'fourth');
+    await tester.tap(find.byTooltip('Close (Esc)'));
+    await tester.pumpAndSettle();
+    expect(report.note, 'first\nsecond\nthird\nfourth');
+
+    // Restored, it can be changed again, where it is.
+    await tester.tap(find.text('Report'));
+    await tester.pumpAndSettle();
+    await tester.enterText(added, 'fifth');
+    await tester.tap(find.text('Restore'));
+    await tester.pumpAndSettle();
+    expect(store.isVisible(report), isTrue);
+    expect(report.note, endsWith('fourth\nfifth'));
+    expect(find.text('Trash is empty'), findsOneWidget);
+    expect(note, findsOneWidget);
+    expect(find.byTooltip('Delete'), findsOneWidget);
+  });
+
+  appTest('trash: a half typed line is not added by leaving the window', (
+    tester,
+  ) async {
+    final item = store.create(ItemKind.task, 'Alpha')!;
+    store.delete(item.id);
+    await pumpApp(tester, store);
+    await tester.tap(find.text('Trash'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Alpha'));
+    await tester.pumpAndSettle();
+    final added = find.byKey(const ValueKey('note-add'));
+    await tester.tap(added);
+    await tester.enterText(added, 'half');
+
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    FocusManager.instance.primaryFocus!.unfocus();
+    await tester.pumpAndSettle();
+    expect(item.note, isEmpty);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
   });
 
   appTest('directory: drag a task into a folder', (tester) async {

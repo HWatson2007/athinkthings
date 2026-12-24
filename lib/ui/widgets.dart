@@ -62,6 +62,7 @@ class Hoverable extends StatefulWidget {
     this.onTap,
     this.onSecondaryTapUp,
     this.focusShape = capsule,
+    this.takesTaps = true,
   });
 
   final Widget Function(BuildContext context, bool hovered) builder;
@@ -72,6 +73,10 @@ class Hoverable extends StatefulWidget {
 
   /// Outline of the ring shown to keyboard users.
   final OutlinedBorder focusShape;
+
+  /// False where something around the widget takes the taps, as the bar does
+  /// for its drop: [onTap] then answers only the keyboard.
+  final bool takesTaps;
 
   @override
   State<Hoverable> createState() => _HoverableState();
@@ -96,7 +101,7 @@ class _HoverableState extends State<Hoverable> {
       },
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
-        onTap: widget.onTap,
+        onTap: widget.takesTaps ? widget.onTap : null,
         onSecondaryTapUp: widget.onSecondaryTapUp,
         onLongPressStart: widget.onSecondaryTapUp == null
             ? null
@@ -235,6 +240,92 @@ class AppButton extends StatelessWidget {
   }
 }
 
+/// A task as a capsule, as on the schedule and in the trash.
+class TaskCapsule extends StatelessWidget {
+  const TaskCapsule({
+    super.key,
+    required this.title,
+    required this.struck,
+    required this.meta,
+    required this.leading,
+    required this.selected,
+    required this.onTap,
+    this.trailing,
+    this.onMenu,
+  });
+
+  final String title;
+  final bool struck;
+
+  /// Shown in one line under the title.
+  final List<String> meta;
+
+  /// What stands before the title, as the dot that checks the task off.
+  final Widget leading;
+  final Widget? trailing;
+  final bool selected;
+  final VoidCallback onTap;
+
+  /// A right click, or a long press on a touch screen.
+  final GestureTapUpCallback? onMenu;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final compact = isCompact(context);
+    return Hoverable(
+      onTap: onTap,
+      onSecondaryTapUp: onMenu,
+      builder: (context, hovered) => Glass(
+        shape: compact ? squircle(33) : capsule,
+        color: selected
+            ? Color.alphaBlend(p.accentSoft, p.glass)
+            : hovered
+            ? p.glassHover
+            : p.glass,
+        constraints: const BoxConstraints(minHeight: 66),
+        padding: compact
+            ? const EdgeInsets.fromLTRB(10, 9, 18, 9)
+            : const EdgeInsets.fromLTRB(13, 9, 24, 9),
+        child: Row(
+          children: [
+            leading,
+            SizedBox(width: compact ? 10 : 14),
+            Expanded(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  StruckText(
+                    title,
+                    maxLines: 2,
+                    struck: struck,
+                    lineColor: p.inkFaint,
+                    style: sans(
+                      FontSize.title,
+                      color: struck ? p.inkFaint : p.ink,
+                      weight: FontWeight.w500,
+                      height: 1.35,
+                    ),
+                  ),
+                  if (meta.isNotEmpty)
+                    Text(
+                      meta.join('  ·  '),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: sans(FontSize.caption, color: p.inkFaint),
+                    ),
+                ],
+              ),
+            ),
+            if (trailing != null) ...[const SizedBox(width: 10), trailing!],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 /// A round toggle that checks a task off.
 class CheckDot extends StatelessWidget {
   const CheckDot({
@@ -245,37 +336,44 @@ class CheckDot extends StatelessWidget {
   });
 
   final bool done;
-  final VoidCallback onTap;
+
+  /// Null where the dot only shows whether the task is done.
+  final VoidCallback? onTap;
   final double size;
 
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
+    Widget dot(bool hovered) => Padding(
+      padding: const EdgeInsets.all(3),
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 160),
+        width: size,
+        height: size,
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          color: done ? p.active : p.toggle,
+        ),
+        child: done || hovered
+            ? Icon(
+                Icons.check_rounded,
+                size: size * 0.64,
+                color: done ? p.onActive : p.inkFaint,
+              )
+            : null,
+      ),
+    );
+
+    if (onTap == null) {
+      return Semantics(checked: done, child: dot(false));
+    }
     return Semantics(
       checked: done,
       label: done ? 'Mark as not done' : 'Mark as done',
       child: Hoverable(
         onTap: onTap,
         focusShape: const CircleBorder(),
-        builder: (context, hovered) => Padding(
-          padding: const EdgeInsets.all(3),
-          child: AnimatedContainer(
-            duration: const Duration(milliseconds: 160),
-            width: size,
-            height: size,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              color: done ? p.active : p.toggle,
-            ),
-            child: done || hovered
-                ? Icon(
-                    Icons.check_rounded,
-                    size: size * 0.64,
-                    color: done ? p.onActive : p.inkFaint,
-                  )
-                : null,
-          ),
-        ),
+        builder: (context, hovered) => dot(hovered),
       ),
     );
   }
@@ -767,4 +865,105 @@ void showToast(BuildContext context, String message, {VoidCallback? onUndo}) {
       ),
     ),
   );
+}
+
+/// A page of a phone: it scrolls as a whole, so that the title goes out of the
+/// way and the content gets the whole screen. A small title takes its place at
+/// the top.
+class PhonePage extends StatefulWidget {
+  const PhonePage({
+    super.key,
+    required this.title,
+    required this.subtitle,
+    required this.children,
+  });
+
+  final String title;
+  final String subtitle;
+  final List<Widget> children;
+
+  @override
+  State<PhonePage> createState() => _PhonePageState();
+}
+
+class _PhonePageState extends State<PhonePage> {
+  final _scroll = ScrollController();
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    return Stack(
+      children: [
+        ListView(
+          controller: _scroll,
+          padding: EdgeInsets.fromLTRB(10, 0, 10, 12 + barClearance(context)),
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(10, 22, 10, 14),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    widget.title,
+                    style: sans(30, color: p.ink, weight: FontWeight.w700),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    widget.subtitle,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: sans(FontSize.label, color: p.inkSoft),
+                  ),
+                ],
+              ),
+            ),
+            ...widget.children,
+          ],
+        ),
+        // Appears as the big title scrolls away.
+        Positioned(
+          top: 6,
+          left: 0,
+          right: 0,
+          child: IgnorePointer(
+            child: AnimatedBuilder(
+              animation: _scroll,
+              builder: (context, _) {
+                final offset = _scroll.hasClients ? _scroll.offset : 0.0;
+                final shown = ((offset - 50) / 40).clamp(0.0, 1.0);
+                if (shown == 0) return const SizedBox.shrink();
+                return Center(
+                  child: Opacity(
+                    opacity: shown,
+                    child: Glass(
+                      color: p.float,
+                      liquid: true,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 20,
+                        vertical: 8,
+                      ),
+                      child: Text(
+                        widget.title,
+                        style: sans(
+                          FontSize.label,
+                          color: p.ink,
+                          weight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                  ),
+                );
+              },
+            ),
+          ),
+        ),
+      ],
+    );
+  }
 }

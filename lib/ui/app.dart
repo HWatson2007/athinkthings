@@ -12,6 +12,7 @@ import 'detail_panel.dart';
 import 'directory_view.dart';
 import 'glass.dart';
 import 'liquid.dart';
+import 'more_view.dart';
 import 'schedule_view.dart';
 import 'sidebar.dart';
 import 'theme.dart';
@@ -148,10 +149,10 @@ class _ShellState extends State<_Shell> {
     final scope = AppScope.of(context);
     final store = scope.store;
     final ui = scope.ui;
-    final selected = store.item(ui.selectedId);
-    final detail = selected != null && store.isVisible(selected)
-        ? selected
-        : null;
+    final item = store.item(ui.selectedId);
+    final selected = item != null && store.isVisible(item) ? item : null;
+    // In the trash a deleted item is opened too, to be read and added to.
+    final detail = ui.view == MainView.trash ? item : selected;
     final dark = Theme.of(context).brightness == Brightness.dark;
     final bars = dark ? Brightness.light : Brightness.dark;
 
@@ -193,12 +194,15 @@ class _ShellState extends State<_Shell> {
               MainView.schedule => const ScheduleView(),
               MainView.directory => const DirectoryView(),
               MainView.trash => const TrashView(),
+              // Turned wide, the sidebar holds what the page does.
+              MainView.more => phone ? const MoreView() : const ScheduleView(),
             };
 
             return PopScope(
-              // The back button closes the menu, then the details, then returns
-              // to the schedule, and only then leaves the app. The menu has to
-              // be named here: left to itself, Android takes Back for "leave".
+              // The back button closes the drawer, then the details, then goes
+              // from the trash to the page it was opened from, then to the
+              // schedule, and only then leaves the app. The drawer has to be
+              // named here: left to itself, Android takes Back for "leave".
               canPop:
                   !phone ||
                   (!_drawerOpen &&
@@ -210,6 +214,8 @@ class _ShellState extends State<_Shell> {
                   _scaffold.currentState?.closeDrawer();
                 } else if (detail != null) {
                   ui.select(null);
+                } else if (ui.view == MainView.trash && touchScreen) {
+                  ui.showView(MainView.more);
                 } else {
                   ui.showView(MainView.schedule);
                 }
@@ -226,7 +232,8 @@ class _ShellState extends State<_Shell> {
                 child: Scaffold(
                   key: _scaffold,
                   onDrawerChanged: (open) => setState(() => _drawerOpen = open),
-                  drawer: phone
+                  // An Android phone has the More page instead.
+                  drawer: phone && !touchScreen
                       ? Drawer(
                           width: 300,
                           backgroundColor: Colors.transparent,

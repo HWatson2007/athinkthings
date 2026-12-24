@@ -41,9 +41,9 @@ To uninstall, run `sudo apt remove athinkthings`. Your data is left in place.
 ## Android
 
 The same app runs on Android 8 (API 26) and later. On a screen narrower than 600 dp it has one
-column with a bar at the bottom (**Schedule**, **Directory**, **More**); **More** opens the menu
-with the calendar, the trash, sync, the time zone and the theme. Tap a task to open its details,
-and use Back to close them. Press and hold a row in the directory for its menu (rename, move,
+column with a bar at the bottom (**Schedule**, **Directory**, **More**); **More** is a page with
+the calendar, the trash, sync, the time zone and the theme. Tap a task to open its details, and use
+Back to close them. Press and hold a row in the directory for its menu (rename, move,
 delete, add inside a folder); on a touch screen there is no dragging, so items are moved with
 **Move to…**.
 
@@ -75,8 +75,8 @@ not installed, as it is not on Android, where the system font is used.
 On Linux the app turns off Impeller, Flutter's default renderer, and draws with Skia to use less
 GPU memory. The switch is in `linux/runner/my_application.cc`.
 
-On Android it keeps Impeller, and the surfaces that float over other content (the bottom bar, the
-drawer, menus, dialogs and messages) are liquid glass, drawn by
+On Android it keeps Impeller, and the surfaces that float over other content (the bottom bar,
+menus, dialogs and messages) are liquid glass, drawn by
 [g1455](https://github.com/PlugFox/g1455): they bend what lies behind them. The chosen item of the
 bar is carried to the next one by a drop of clear glass, which can also be dragged. Linux keeps the
 plain frosted glass.
@@ -97,7 +97,10 @@ has a line diff and can be restored. Restoring creates a new revision and keeps 
 
 **Time zone**: choose one at the bottom left, or follow the system.
 
-**Trash**: deleting loses nothing, and items can be restored at any time.
+**Trash**: deleting loses nothing, and items can be restored at any time. A deleted item can be
+opened and read; until it is restored, the only change possible is adding lines to the end of its
+note (each addition is a revision). Restore it from its details, or with a right click or long
+press.
 
 | Shortcut | Action |
 | --- | --- |

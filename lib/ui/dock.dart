@@ -14,6 +14,7 @@ import 'package:material_ui/material_ui.dart';
 import 'glass.dart';
 import 'liquid.dart';
 import 'theme.dart';
+import 'widgets.dart' show Hoverable;
 
 /// [badge] is shown beside the label.
 typedef DockItem = ({IconData icon, String label, IconData? badge});
@@ -87,7 +88,8 @@ class _DockState extends State<Dock> with TickerProviderStateMixin {
   VelocityTracker? _velocity;
 
   /// Where the drop is going once nothing holds it; it stays lifted until there.
-  /// Without liquid glass there is no drop, and the capsule just changes place.
+  /// Without liquid glass there is no drop, the capsule just changes place, and
+  /// the items take their taps as any button does.
   int? _heading;
 
   @override
@@ -157,8 +159,8 @@ class _DockState extends State<Dock> with TickerProviderStateMixin {
     final heading = _heading;
     if (heading == null || _finger != null) return;
     if (_lift.value < 0.95 || (_at.value - heading).abs() > 0.05) return;
-    // An item that only opens something, as the menu, is not chosen by it: the
-    // drop visits it and goes back.
+    // A touch does not always choose an item, as when what is being typed cannot
+    // be saved first: the drop visits it and goes back.
     if (heading != widget.selected) {
       _go(widget.selected);
       return;
@@ -177,17 +179,18 @@ class _DockState extends State<Dock> with TickerProviderStateMixin {
   }
 
   void _down(PointerDownEvent event) {
-    if (_finger != null) return;
+    // Another mouse button is not a touch.
+    if (_finger != null || event.buttons != kPrimaryButton) return;
     _finger = event.pointer;
     _downAt = event.localPosition.dx;
     _dragged = false;
     _velocity = VelocityTracker.withKind(event.kind)
       ..addPosition(event.timeStamp, event.localPosition);
-    if (liquidGlass) _go(_itemAt(event.localPosition.dx));
+    _go(_itemAt(event.localPosition.dx));
   }
 
   void _move(PointerMoveEvent event) {
-    if (event.pointer != _finger || !liquidGlass) return;
+    if (event.pointer != _finger) return;
     _velocity!.addPosition(event.timeStamp, event.localPosition);
     final x = event.localPosition.dx;
     if (!_dragged && (x - _downAt).abs() < kTouchSlop / 2) return;
@@ -240,7 +243,8 @@ class _DockState extends State<Dock> with TickerProviderStateMixin {
     final p = context.palette;
     return Listener(
       behavior: HitTestBehavior.opaque,
-      onPointerDown: _down,
+      // The other handlers only follow a finger that this one has taken.
+      onPointerDown: liquidGlass ? _down : null,
       onPointerMove: _move,
       onPointerUp: _up,
       onPointerCancel: _cancel,
@@ -322,46 +326,57 @@ class _DockState extends State<Dock> with TickerProviderStateMixin {
     final here = _at.value.round() == index;
     // On the capsule it takes the capsule's ink, and on glass the plain one.
     final color = here ? Color.lerp(p.ink, p.onSolid, _solid)! : p.inkSoft;
+    void choose() => widget.onTap(index, _boundsOf(index));
     return Semantics(
       container: true,
       button: true,
       selected: widget.selected == index,
       label: item.label,
-      onTap: () => widget.onTap(index, _boundsOf(index)),
-      child: ExcludeSemantics(
-        child: Center(
-          child: Stack(
-            clipBehavior: Clip.none,
-            children: [
-              Column(
-                mainAxisSize: MainAxisSize.min,
+      // Without a drop, the button says this itself.
+      onTap: liquidGlass ? choose : null,
+      child: Hoverable(
+        onTap: choose,
+        takesTaps: !liquidGlass,
+        builder: (context, hovered) => ExcludeSemantics(
+          child: Glass(
+            color: hovered && widget.selected != index
+                ? p.hover
+                : p.hover.withValues(alpha: 0),
+            child: Center(
+              child: Stack(
+                clipBehavior: Clip.none,
                 children: [
-                  Icon(item.icon, size: 22, color: color),
-                  Text(
-                    item.label,
-                    maxLines: 1,
-                    style: sans(
-                      12.5,
-                      color: color,
-                      weight: here ? FontWeight.w600 : FontWeight.w400,
-                      height: 1.2,
-                    ),
+                  Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(item.icon, size: 22, color: color),
+                      Text(
+                        item.label,
+                        maxLines: 1,
+                        style: sans(
+                          12.5,
+                          color: color,
+                          weight: here ? FontWeight.w600 : FontWeight.w400,
+                          height: 1.2,
+                        ),
+                      ),
+                    ],
                   ),
+                  if (item.badge case final badge?)
+                    Positioned(
+                      top: -3,
+                      right: -22,
+                      child: Glass(
+                        shape: const CircleBorder(),
+                        color: _badgeColor,
+                        width: 20,
+                        height: 20,
+                        child: Icon(badge, size: 15, color: Colors.white),
+                      ),
+                    ),
                 ],
               ),
-              if (item.badge case final badge?)
-                Positioned(
-                  top: -3,
-                  right: -22,
-                  child: Glass(
-                    shape: const CircleBorder(),
-                    color: _badgeColor,
-                    width: 20,
-                    height: 20,
-                    child: Icon(badge, size: 15, color: Colors.white),
-                  ),
-                ),
-            ],
+            ),
           ),
         ),
       ),
