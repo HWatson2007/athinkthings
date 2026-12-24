@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../data/item.dart';
 import '../data/store.dart';
 import 'app_state.dart';
+import 'dock.dart';
 import 'format.dart';
 import 'glass.dart';
 import 'pickers.dart';
@@ -58,7 +59,8 @@ class Sidebar extends StatelessWidget {
         shape: squircle(40),
         color: floating ? p.float : p.sheet,
         shadow: floating ? p.shadow : null,
-        blur: floating,
+        liquid: floating,
+        lift: 1,
         width: width,
         padding: const EdgeInsets.fromLTRB(12, 18, 12, 12),
         child: Column(
@@ -134,11 +136,9 @@ class PhoneBar extends StatelessWidget {
   final VoidCallback onMenu;
 
   /// Folders and tasks are made from the Directory item, once it is chosen.
-  Future<void> _create(BuildContext item) async {
-    final ui = AppScope.of(item).ui;
-    final box = item.findRenderObject()! as RenderBox;
-    final top = box.localToGlobal(Offset.zero);
-    final choice = await showGlassMenu(item, Offset(top.dx, top.dy - 8), [
+  Future<void> _create(BuildContext context, Offset at) async {
+    final ui = AppScope.of(context).ui;
+    final choice = await showGlassMenu(context, at, [
       (
         value: 'task',
         icon: Icons.add_task_rounded,
@@ -163,9 +163,7 @@ class PhoneBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ui = AppScope.of(context).ui;
-    final p = context.palette;
     final directory = ui.view == MainView.directory;
-    // It floats over the page, so what scrolls under it is blurred.
     return Padding(
       padding: EdgeInsets.fromLTRB(
         24,
@@ -173,125 +171,38 @@ class PhoneBar extends StatelessWidget {
         24,
         8 + MediaQuery.paddingOf(context).bottom,
       ),
-      child: Glass(
-        color: p.float,
-        shadow: p.shadow,
-        blur: true,
-        height: 56,
-        padding: const EdgeInsets.all(4),
-        child: Row(
-          children: [
-            Expanded(
-              child: _BarItem(
-                icon: Icons.today_outlined,
-                label: 'Schedule',
-                selected: ui.view == MainView.schedule,
-                onTap: () => ui.showView(MainView.schedule),
-              ),
-            ),
-            Expanded(
-              child: Builder(
-                builder: (item) => _BarItem(
-                  icon: Icons.account_tree_outlined,
-                  label: 'Directory',
-                  selected: directory,
-                  // Touching it again makes something new.
-                  badge: directory ? Icons.add_rounded : null,
-                  onTap: () => directory
-                      ? _create(item)
-                      : ui.showView(MainView.directory),
-                ),
-              ),
-            ),
-            Expanded(
-              child: _BarItem(
-                icon: Icons.menu_rounded,
-                label: ui.view == MainView.trash ? 'Trash' : 'More',
-                selected: ui.view == MainView.trash,
-                onTap: onMenu,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-/// The mark on the chosen Directory item. The chosen item is white in both
-/// themes, so the mark cannot take the accent colour, which is white in the
-/// dark one.
-const _badgeColor = Color(0xFFF5871F);
-
-class _BarItem extends StatelessWidget {
-  const _BarItem({
-    required this.icon,
-    required this.label,
-    required this.selected,
-    required this.onTap,
-    this.badge,
-  });
-
-  final IconData icon;
-  final String label;
-  final bool selected;
-  final VoidCallback onTap;
-
-  /// Shown beside the label.
-  final IconData? badge;
-
-  @override
-  Widget build(BuildContext context) {
-    final p = context.palette;
-    final foreground = selected ? p.onSolid : p.inkSoft;
-    return Semantics(
-      button: true,
-      selected: selected,
-      label: label,
-      child: Hoverable(
-        onTap: onTap,
-        builder: (context, hovered) => Glass(
-          color: selected
-              ? p.solid
-              : hovered
-              ? p.hover
-              : p.hover.withValues(alpha: 0),
-          child: Center(
-            child: Stack(
-              clipBehavior: Clip.none,
-              children: [
-                Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(icon, size: 22, color: foreground),
-                    Text(
-                      label,
-                      maxLines: 1,
-                      style: sans(
-                        12.5,
-                        color: foreground,
-                        weight: selected ? FontWeight.w600 : FontWeight.w400,
-                        height: 1.2,
-                      ),
-                    ),
-                  ],
-                ),
-                if (badge != null)
-                  Positioned(
-                    top: -3,
-                    right: -22,
-                    child: Glass(
-                      shape: const CircleBorder(),
-                      color: _badgeColor,
-                      width: 20,
-                      height: 20,
-                      child: Icon(badge, size: 15, color: Colors.white),
-                    ),
-                  ),
-              ],
-            ),
+      child: Dock(
+        items: [
+          (icon: Icons.today_outlined, label: 'Schedule', badge: null),
+          (
+            icon: Icons.account_tree_outlined,
+            label: 'Directory',
+            // Touching it again makes something new.
+            badge: directory ? Icons.add_rounded : null,
           ),
-        ),
+          (
+            icon: Icons.menu_rounded,
+            label: ui.view == MainView.trash ? 'Trash' : 'More',
+            badge: null,
+          ),
+        ],
+        selected: switch (ui.view) {
+          MainView.schedule => 0,
+          MainView.directory => 1,
+          MainView.trash => 2,
+        },
+        onTap: (index, bounds) {
+          switch (index) {
+            case 0:
+              ui.showView(MainView.schedule);
+            case 1 when directory:
+              _create(context, bounds.topCenter - Offset(bounds.width / 2, 8));
+            case 1:
+              ui.showView(MainView.directory);
+            default:
+              onMenu();
+          }
+        },
       ),
     );
   }

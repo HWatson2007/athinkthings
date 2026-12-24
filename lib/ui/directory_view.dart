@@ -236,7 +236,7 @@ class _PhoneDirectoryState extends State<_PhoneDirectory> {
                     opacity: shown,
                     child: Glass(
                       color: p.float,
-                      blur: true,
+                      liquid: true,
                       padding: const EdgeInsets.symmetric(
                         horizontal: 20,
                         vertical: 8,

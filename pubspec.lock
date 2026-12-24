@@ -112,6 +112,15 @@ packages:
     description: flutter
     source: sdk
     version: "0.0.0"
+  g1455:
+    dependency: "direct main"
+    description:
+      path: "."
+      ref: b3084eac1102e40b3b9038886eac393bb3e3b055
+      resolved-ref: b3084eac1102e40b3b9038886eac393bb3e3b055
+      url: "https://github.com/PlugFox/g1455.git"
+    source: git
+    version: "0.5.0"
   glob:
     dependency: transitive
     description:

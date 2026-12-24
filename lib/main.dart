@@ -11,6 +11,7 @@ import 'data/sync.dart';
 import 'host.dart';
 import 'ui/app.dart';
 import 'ui/fonts.dart';
+import 'ui/liquid.dart';
 import 'ui/glass.dart';
 import 'ui/theme.dart';
 
@@ -30,6 +31,7 @@ Future<void> main() async {
   // Android has neither XDG folders nor a zoneinfo directory.
   const host = AndroidHost();
   final android = Platform.isAndroid;
+  if (android) await prepareLiquidGlass();
   final String directory;
   final ZoneDatabase zones;
   final String zoneName;

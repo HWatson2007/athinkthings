@@ -4,8 +4,10 @@ library;
 
 import 'dart:ui';
 
+import 'package:g1455/g1455.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'liquid.dart';
 import 'theme.dart';
 
 const capsule = StadiumBorder();
@@ -79,6 +81,8 @@ class Glass extends StatelessWidget {
     this.shadow,
     this.blur = false,
     this.blurEnabled = true,
+    this.liquid = false,
+    this.lift = 0,
     this.width,
     this.height,
     this.constraints,
@@ -100,6 +104,16 @@ class Glass extends StatelessWidget {
   /// worth blurring. Unlike [blur], this may change at any time.
   final bool blurEnabled;
 
+  /// For a surface that floats over other content: liquid glass where the app
+  /// has it, which takes [color] as its tint, and a [blur] elsewhere. Like
+  /// [blur], this must not change while the widget is alive.
+  final bool liquid;
+
+  /// How many layers of glass a [liquid] surface can lie over, such as 1 for the
+  /// drawer over the bar, so that the glass under it shows through it. Surfaces
+  /// of one layer do not see each other.
+  final int lift;
+
   final double? width;
   final double? height;
   final BoxConstraints? constraints;
@@ -108,6 +122,8 @@ class Glass extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final bends = liquid && liquidGlass;
+    final fill = color ?? context.palette.glass;
     Widget surface = AnimatedContainer(
       duration: const Duration(milliseconds: 140),
       width: width,
@@ -116,11 +132,38 @@ class Glass extends StatelessWidget {
       padding: padding,
       decoration: ShapeDecoration(
         shape: shape,
-        color: color ?? context.palette.glass,
+        // Liquid glass is tinted by its shader.
+        color: bends ? null : fill,
       ),
       child: child,
     );
-    if (blur) {
+    if (bends) {
+      final corners = switch (shape) {
+        RoundedSuperellipseBorder(:final borderRadius) => borderRadius.resolve(
+          Directionality.of(context),
+        ),
+        _ => kGlassCapsule,
+      };
+      // A large surface holds lists, which are cut to its corners. A capsule is
+      // left open: the drop of the bar stands out of it.
+      if (shape is RoundedSuperellipseBorder) {
+        surface = ClipPath(
+          clipper: ShapeBorderClipper(shape: shape),
+          child: surface,
+        );
+      }
+      surface = GlassSurface(
+        borderRadius: corners,
+        finish: liquidFinish(
+          Theme.of(context).brightness,
+          tint: fill,
+          // Large surfaces hold more text, over more text.
+          blur: shape is RoundedSuperellipseBorder ? 12 : 6,
+        ),
+        child: surface,
+      );
+      if (lift > 0) surface = GlassAbove(lift: lift, child: surface);
+    } else if (blur || liquid) {
       surface = ClipPath(
         clipper: ShapeBorderClipper(shape: shape),
         child: BackdropFilter(

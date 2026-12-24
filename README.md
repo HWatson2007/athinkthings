@@ -72,8 +72,14 @@ not installed, as it is not on Android, where the system font is used.
 
 ## Rendering
 
-The app turns off Impeller, Flutter's default renderer, and draws with Skia to use less GPU memory.
-The switch is in `linux/runner/my_application.cc`.
+On Linux the app turns off Impeller, Flutter's default renderer, and draws with Skia to use less
+GPU memory. The switch is in `linux/runner/my_application.cc`.
+
+On Android it keeps Impeller, and the surfaces that float over other content (the bottom bar, the
+drawer, menus, dialogs and messages) are liquid glass, drawn by
+[g1455](https://github.com/PlugFox/g1455): they bend what lies behind them. The chosen item of the
+bar is carried to the next one by a drop of clear glass, which can also be dragged. Linux keeps the
+plain frosted glass.
 
 ## Features
 

@@ -13,6 +13,7 @@ import 'package:flutter/gestures.dart'
         PointerUpEvent,
         kTouchSlop;
 import 'package:flutter/services.dart';
+import 'package:g1455/g1455.dart' show kGlassModalLift;
 import 'package:material_ui/material_ui.dart';
 
 import 'app_state.dart';
@@ -600,7 +601,8 @@ Future<T?> showGlassDialog<T>(
                 shape: squircle(40),
                 color: context.palette.float,
                 shadow: context.palette.shadow,
-                blur: true,
+                liquid: true,
+                lift: kGlassModalLift,
                 width: min(width, room.maxWidth),
                 constraints: BoxConstraints(maxHeight: room.maxHeight),
                 child: Material(
@@ -639,7 +641,8 @@ Future<String?> showGlassMenu(
         shape: squircle(30),
         color: p.float,
         shadow: p.shadow,
-        blur: true,
+        liquid: true,
+        lift: kGlassModalLift,
         width: 250,
         padding: const EdgeInsets.all(8),
         child: Material(
@@ -736,7 +739,8 @@ void showToast(BuildContext context, String message, {VoidCallback? onUndo}) {
       content: Glass(
         color: p.float,
         shadow: p.shadow,
-        blur: true,
+        liquid: true,
+        lift: 1,
         height: 56,
         padding: const EdgeInsets.only(left: 22, right: 7),
         child: Row(

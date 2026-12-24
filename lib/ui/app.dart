@@ -11,6 +11,7 @@ import 'app_state.dart';
 import 'detail_panel.dart';
 import 'directory_view.dart';
 import 'glass.dart';
+import 'liquid.dart';
 import 'schedule_view.dart';
 import 'sidebar.dart';
 import 'theme.dart';
@@ -114,6 +115,7 @@ class _AThinkThingsAppState extends State<AThinkThingsApp> {
       builder: (context, _) => MaterialApp(
         title: 'aThinkThings',
         debugShowCheckedModeBanner: false,
+        builder: (context, child) => LiquidHost(child: child!),
         theme: buildTheme(Brightness.light),
         darkTheme: buildTheme(Brightness.dark),
         themeMode: switch (widget.store.theme) {
