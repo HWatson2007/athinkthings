@@ -210,6 +210,13 @@ void main() {
         // one that is mostly gone.
         if (there > 0.66) expect(words(name), dark, reason: name);
         if (there < 0.34) expect(words(name), light, reason: name);
+        // Never a weight in between: laying out each new one is slow enough
+        // to make the fade stutter.
+        expect(
+          tester.widget<Text>(entry(name)).style!.fontWeight,
+          isIn([FontWeight.w400, FontWeight.w600]),
+          reason: name,
+        );
       }
     }
     expect(between, greaterThan(5));

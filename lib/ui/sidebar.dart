@@ -270,11 +270,8 @@ class _NavItem extends StatelessWidget {
           duration: fade,
           curve: _curve,
           builder: (context, chosen, _) {
-            final foreground = Color.lerp(
-              p.ink,
-              p.onSolid,
-              _words.transform(chosen),
-            )!;
+            final turned = _words.transform(chosen);
+            final foreground = Color.lerp(p.ink, p.onSolid, turned)!;
             return Glass(
               color: selected
                   ? p.solid
@@ -295,11 +292,12 @@ class _NavItem extends StatelessWidget {
                       style: sans(
                         FontSize.body,
                         color: foreground,
-                        weight: FontWeight.lerp(
-                          FontWeight.w400,
-                          FontWeight.w600,
-                          chosen,
-                        )!,
+                        // One or the other, nothing in between: a weight
+                        // not used before costs a font lookup of tens of
+                        // milliseconds, here in nearly every frame.
+                        weight: turned < 0.5
+                            ? FontWeight.w400
+                            : FontWeight.w600,
                       ),
                     ),
                   ),
