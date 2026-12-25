@@ -83,6 +83,8 @@ class Glass extends StatelessWidget {
     this.blurEnabled = true,
     this.liquid = false,
     this.lift = 0,
+    this.duration = const Duration(milliseconds: 140),
+    this.curve = Curves.linear,
     this.width,
     this.height,
     this.constraints,
@@ -114,6 +116,10 @@ class Glass extends StatelessWidget {
   /// layer do not see each other.
   final int lift;
 
+  /// How long a change of colour or size takes, and how it is paced.
+  final Duration duration;
+  final Curve curve;
+
   final double? width;
   final double? height;
   final BoxConstraints? constraints;
@@ -125,7 +131,8 @@ class Glass extends StatelessWidget {
     final bends = liquid && liquidGlass;
     final fill = color ?? context.palette.glass;
     Widget surface = AnimatedContainer(
-      duration: const Duration(milliseconds: 140),
+      duration: duration,
+      curve: curve,
       width: width,
       height: height,
       constraints: constraints,

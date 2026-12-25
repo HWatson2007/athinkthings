@@ -8,6 +8,7 @@ import 'package:athinkthings/data/storage.dart';
 import 'package:athinkthings/data/store.dart';
 import 'package:athinkthings/data/sync.dart';
 import 'package:athinkthings/ui/detail_panel.dart';
+import 'package:athinkthings/ui/sidebar.dart';
 import 'package:athinkthings/ui/widgets.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/rendering.dart';
@@ -152,6 +153,71 @@ void main() {
     expect(after, greaterThan(before));
     await tester.pumpAndSettle();
     expect(top('Alpha'), after);
+  });
+
+  appTest('the sidebar entries fade in, and out again', (tester) async {
+    // Dark, where the words of the chosen entry differ from the others.
+    store.setTheme(ThemeSetting.dark);
+    await pumpApp(tester, store);
+    Finder entry(String name) =>
+        find.descendant(of: find.byType(Sidebar), matching: find.text(name));
+    // What the capsule under an entry is filled with at this moment.
+    Color fill(String name) {
+      final box = find.ancestor(
+        of: entry(name),
+        matching: find.byType(Container),
+      );
+      final decoration = tester.widget<Container>(box.first).decoration;
+      return (decoration! as ShapeDecoration).color!;
+    }
+
+    Color words(String name) => tester.widget<Text>(entry(name)).style!.color!;
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer(location: const Offset(900, 700));
+    addTearDown(mouse.removePointer);
+
+    // In and out again, for each of them, also the one at the bottom.
+    for (final name in ['Directory', 'Trash']) {
+      await mouse.moveTo(tester.getCenter(entry(name)));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 60));
+      final coming = fill(name).a;
+      await tester.pumpAndSettle();
+      final full = fill(name).a;
+      expect(coming, inExclusiveRange(0, full), reason: name);
+
+      await mouse.moveTo(const Offset(900, 700));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 200));
+      expect(fill(name).a, inExclusiveRange(0, full), reason: name);
+      await tester.pumpAndSettle();
+      expect(fill(name).a, 0, reason: name);
+    }
+
+    // A click hands the capsule over: one fades in as the other fades out.
+    final chosen = fill('Schedule');
+    final dark = words('Schedule');
+    final light = words('Directory');
+    await tester.tap(entry('Directory'));
+    await tester.pump();
+    var between = 0;
+    for (var i = 0; i < 30; i++) {
+      await tester.pump(const Duration(milliseconds: 16));
+      for (final name in ['Schedule', 'Directory']) {
+        final there = fill(name).a / chosen.a;
+        if (there > 0.05 && there < 0.95) between++;
+        // The words are dark on a capsule that is mostly there, and light on
+        // one that is mostly gone.
+        if (there > 0.66) expect(words(name), dark, reason: name);
+        if (there < 0.34) expect(words(name), light, reason: name);
+      }
+    }
+    expect(between, greaterThan(5));
+    await tester.pumpAndSettle();
+    expect(fill('Directory'), chosen);
+    expect(words('Directory'), dark);
+    expect(fill('Schedule').a, 0);
+    expect(words('Schedule'), light);
   });
 
   appTest('notes: each save is a revision, with diff and restore', (

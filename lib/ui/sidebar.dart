@@ -248,39 +248,77 @@ class _NavItem extends StatelessWidget {
   final bool selected;
   final VoidCallback onTap;
 
+  /// Fading in is quick, so that the pointer is answered at once; fading out
+  /// takes its time, or it would hardly be seen.
+  static const _fadeIn = Duration(milliseconds: 180);
+  static const _fadeOut = Duration(milliseconds: 420);
+  static const _curve = Curves.easeOut;
+
+  /// The words go over to their other colour in the middle of the capsule's
+  /// fade: going all the way with it, they would be grey on grey for long.
+  static const _words = Interval(0.35, 0.65);
+
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
-    final foreground = selected ? p.onSolid : p.ink;
     return Hoverable(
       onTap: onTap,
-      builder: (context, hovered) => Glass(
-        color: selected
-            ? p.solid
-            : hovered
-            ? p.hover
-            : p.hover.withValues(alpha: 0),
-        height: 48,
-        padding: const EdgeInsets.symmetric(horizontal: 18),
-        child: Row(
-          children: [
-            Icon(icon, size: 21, color: foreground),
-            const SizedBox(width: 14),
-            Expanded(
-              child: Text(
-                label,
-                style: sans(
-                  FontSize.body,
-                  color: foreground,
-                  weight: selected ? FontWeight.w600 : FontWeight.w400,
-                ),
+      builder: (context, hovered) {
+        final fade = selected || hovered ? _fadeIn : _fadeOut;
+        return TweenAnimationBuilder<double>(
+          tween: Tween(end: selected ? 1 : 0),
+          duration: fade,
+          curve: _curve,
+          builder: (context, chosen, _) {
+            final foreground = Color.lerp(
+              p.ink,
+              p.onSolid,
+              _words.transform(chosen),
+            )!;
+            return Glass(
+              color: selected
+                  ? p.solid
+                  : hovered
+                  ? p.hover
+                  : p.hover.withValues(alpha: 0),
+              duration: fade,
+              curve: _curve,
+              height: 48,
+              padding: const EdgeInsets.symmetric(horizontal: 18),
+              child: Row(
+                children: [
+                  Icon(icon, size: 21, color: foreground),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Text(
+                      label,
+                      style: sans(
+                        FontSize.body,
+                        color: foreground,
+                        weight: FontWeight.lerp(
+                          FontWeight.w400,
+                          FontWeight.w600,
+                          chosen,
+                        )!,
+                      ),
+                    ),
+                  ),
+                  if (shortcut != null)
+                    AnimatedOpacity(
+                      opacity: hovered && !selected ? 1 : 0,
+                      duration: hovered ? _fadeIn : _fadeOut,
+                      curve: _curve,
+                      child: Text(
+                        shortcut!,
+                        style: mono(13, color: p.inkFaint),
+                      ),
+                    ),
+                ],
               ),
-            ),
-            if (shortcut != null && hovered && !selected)
-              Text(shortcut!, style: mono(13, color: p.inkFaint)),
-          ],
-        ),
-      ),
+            );
+          },
+        );
+      },
     );
   }
 }
