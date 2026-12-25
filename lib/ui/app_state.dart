@@ -8,8 +8,9 @@ import '../data/item.dart';
 import '../data/store.dart';
 import '../data/sync.dart';
 
-/// [more] is the page an Android phone has in place of the sidebar.
-enum MainView { schedule, directory, trash, more }
+/// [time] holds the time records; [more] is the page an Android phone has in
+/// place of the sidebar.
+enum MainView { schedule, directory, time, trash, more }
 
 /// Edits not yet saved. They are written before leaving the current screen.
 class Drafts {
@@ -55,12 +56,42 @@ class UiState extends ChangeNotifier {
   /// Month shown by the mini calendar.
   CivilDate get month => _month ?? CivilDate(date.year, date.month, 1);
 
+  /// Shows [date] on the page that shows a day: the Time page if it is open,
+  /// else the schedule.
   void showDate(CivilDate date) {
     if (!drafts.flush()) return;
     _date = date == store.today ? null : date;
     _month = null;
-    view = MainView.schedule;
+    if (view != MainView.time) view = MainView.schedule;
     selectedId = null;
+    notifyListeners();
+  }
+
+  /// Opens the Time page on today.
+  void showTime() {
+    if (!drafts.flush()) return;
+    view = MainView.time;
+    _date = null;
+    _month = null;
+    selectedId = null;
+    adding = null;
+    renamingId = null;
+    notifyListeners();
+  }
+
+  /// Opens a time record on the Time page: on today if it reaches into it, else
+  /// on the day it started.
+  void openRecord(String id) {
+    final record = store.record(id);
+    if (record == null || !drafts.flush()) return;
+    final start = CivilDate.of(store.zone.toWall(record.start));
+    final reachesToday = store.recordsOn(store.today).any((r) => r.id == id);
+    view = MainView.time;
+    _date = reachesToday || start == store.today ? null : start;
+    _month = null;
+    adding = null;
+    renamingId = null;
+    selectedId = id;
     notifyListeners();
   }
 

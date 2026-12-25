@@ -552,6 +552,17 @@ class _NewItemRowState extends State<_NewItemRow> with WidgetsBindingObserver {
               ),
             ),
           ),
+          // A keyboard has Esc; on a touch screen a button does it, so that no
+          // row has to be touched to get out, which would open it.
+          if (touchScreen)
+            // Part of the field, or touching it would save what is typed first.
+            TextFieldTapRegion(
+              child: IconAction(
+                icon: Icons.close_rounded,
+                tooltip: 'Cancel',
+                onTap: _cancel,
+              ),
+            ),
         ],
       ),
     );

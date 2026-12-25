@@ -1,10 +1,12 @@
 import 'event.dart';
 import 'item.dart';
+import 'time_record.dart';
 
-/// What is needed to start: the items as they are now, the settings, and when
-/// the latest operation happened (null if there is none).
+/// What is needed to start: the items and time records as they are now, the
+/// settings, and when the latest operation happened (null if there is none).
 typedef Snapshot = ({
   List<Item> items,
+  List<TimeRecord> records,
   Map<String, String> settings,
   DateTime? lastEventAt,
 });
@@ -41,12 +43,16 @@ abstract interface class Storage {
   /// both are written or neither is.
   void save(LogEvent event, Item item);
 
+  /// As [save], for an operation on a time record.
+  void saveRecord(LogEvent event, TimeRecord record);
+
   /// Replaces a setting; null removes it. Settings have no history.
   void saveSetting(String key, String? value);
 
   /// Takes in operations held by the sync server, so they are not sent back to
   /// it. Those already held (same id) are ignored, so this can be repeated
-  /// safely. If any is new, the items are rebuilt from all the operations.
+  /// safely. If any is new, the items and records are rebuilt from all the
+  /// operations.
   /// Returns how many were new.
   int merge(Iterable<LogEvent> events);
 
@@ -65,6 +71,6 @@ abstract interface class Storage {
   /// The value of a setting, or null.
   String? setting(String key);
 
-  /// Every operation on an item, oldest first.
-  List<LogEvent> historyOf(String itemId);
+  /// Every operation on an item or a time record, oldest first.
+  List<LogEvent> historyOf(String id);
 }

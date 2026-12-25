@@ -9,6 +9,7 @@ import 'glass.dart';
 import 'pickers.dart';
 import 'sync_view.dart';
 import 'theme.dart';
+import 'timer.dart';
 import 'widgets.dart';
 
 class Sidebar extends StatelessWidget {
@@ -38,6 +39,7 @@ class Sidebar extends StatelessWidget {
     final (themeIcon, themeName, nextTheme) = themeChoice(store.theme);
     // Turned wide with the More page open, the schedule is shown.
     final onSchedule = ui.view == MainView.schedule || ui.view == MainView.more;
+    final onTime = ui.view == MainView.time;
 
     return Padding(
       padding: const EdgeInsets.fromLTRB(12, 12, 0, 12),
@@ -48,74 +50,135 @@ class Sidebar extends StatelessWidget {
         blur: floating,
         width: width,
         padding: const EdgeInsets.fromLTRB(12, 18, 12, 12),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            const _Brand(),
-            const SizedBox(height: 20),
-            _NavItem(
-              icon: Icons.today_outlined,
-              label: 'Schedule',
-              shortcut: 'Ctrl 1',
-              selected: onSchedule,
-              onTap: () => go(() => ui.showView(MainView.schedule)),
-            ),
-            const SizedBox(height: 6),
-            _NavItem(
-              icon: Icons.account_tree_outlined,
-              label: 'Directory',
-              shortcut: 'Ctrl 2',
-              selected: ui.view == MainView.directory,
-              onTap: () => go(() => ui.showView(MainView.directory)),
-            ),
-            const SizedBox(height: 18),
-            // The calendar scrolls when the window is short.
-            Expanded(
-              child: SingleChildScrollView(
-                child: MiniCalendar(
-                  month: ui.month,
-                  today: store.today,
-                  selected: onSchedule ? ui.date : null,
-                  marked: store.scheduledDates,
-                  onSelect: (date) => go(() => ui.showDate(date)),
-                  onMonth: ui.showMonth,
-                ),
+        child: LayoutBuilder(
+          builder: (context, room) {
+            // A window near its smallest goes without the name, so that the
+            // calendar still shows whole above the timer.
+            final tight = room.maxHeight >= 460 && room.maxHeight < 620;
+            Widget calendar([double? dayHeight]) => MiniCalendar(
+              dayHeight: dayHeight,
+              month: ui.month,
+              today: store.today,
+              selected: onSchedule || onTime ? ui.date : null,
+              // Days with something on the page that is shown.
+              marked: onTime ? store.recordedDates : store.scheduledDates,
+              onSelect: (date) => go(() => ui.showDate(date)),
+              onMonth: ui.showMonth,
+            );
+            final timer = TimerCard(
+              selected: onTime,
+              onOpen: () => go(() {
+                final active = store.activeRecord;
+                active == null ? ui.showTime() : ui.openRecord(active.id);
+              }),
+            );
+            final top = [
+              if (!tight) ...[const _Brand(), const SizedBox(height: 20)],
+              _NavItem(
+                icon: Icons.today_outlined,
+                label: 'Schedule',
+                shortcut: 'Ctrl 1',
+                selected: onSchedule,
+                onTap: () => go(() => ui.showView(MainView.schedule)),
               ),
-            ),
-            _NavItem(
-              icon: Icons.delete_outline_rounded,
-              label: 'Trash',
-              selected: ui.view == MainView.trash,
-              onTap: () => go(() => ui.showView(MainView.trash)),
-            ),
-            const SizedBox(height: 10),
-            if (scope.sync != null) ...[
-              SyncButton(sync: scope.sync!),
-              const SizedBox(height: 8),
-            ],
-            Row(
-              children: [
-                Expanded(child: ZoneButton(store: store)),
-                const SizedBox(width: 8),
-                IconAction(
-                  icon: themeIcon,
-                  tooltip: 'Appearance: $themeName',
-                  size: 54,
-                  filled: true,
-                  onTap: () => store.setTheme(nextTheme),
-                ),
+              const SizedBox(height: 6),
+              _NavItem(
+                icon: Icons.account_tree_outlined,
+                label: 'Directory',
+                shortcut: 'Ctrl 2',
+                selected: ui.view == MainView.directory,
+                onTap: () => go(() => ui.showView(MainView.directory)),
+              ),
+              SizedBox(height: tight ? 8 : 18),
+            ];
+            final bottom = [
+              _NavItem(
+                icon: Icons.delete_outline_rounded,
+                label: 'Trash',
+                selected: ui.view == MainView.trash,
+                onTap: () => go(() => ui.showView(MainView.trash)),
+              ),
+              const SizedBox(height: 10),
+              if (scope.sync != null) ...[
+                SyncButton(sync: scope.sync!),
+                const SizedBox(height: 8),
               ],
-            ),
-          ],
+              Row(
+                children: [
+                  Expanded(child: ZoneButton(store: store)),
+                  const SizedBox(width: 8),
+                  IconAction(
+                    icon: themeIcon,
+                    tooltip: 'Appearance: $themeName',
+                    size: 54,
+                    filled: true,
+                    onTap: () => store.setTheme(nextTheme),
+                  ),
+                ],
+              ),
+            ];
+
+            // Where there is not room for it all, as on a phone held sideways,
+            // all of it scrolls, the timer before the calendar.
+            if (room.maxHeight < 460) {
+              return SingleChildScrollView(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    ...top,
+                    timer,
+                    const SizedBox(height: 12),
+                    calendar(),
+                    const SizedBox(height: 12),
+                    ...bottom,
+                  ],
+                ),
+              );
+            }
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                ...top,
+                Expanded(
+                  child: LayoutBuilder(
+                    builder: (context, space) {
+                      final gap = tight ? 8.0 : 12.0;
+                      // The weeks get shorter where the window does, and only
+                      // then does the calendar scroll.
+                      final week =
+                          (space.maxHeight -
+                              TimerCard.height -
+                              gap -
+                              MiniCalendar.headerHeight) /
+                          6;
+                      return Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Flexible(
+                            child: SingleChildScrollView(
+                              child: calendar(week.clamp(22.0, 34.0)),
+                            ),
+                          ),
+                          SizedBox(height: gap),
+                          timer,
+                        ],
+                      );
+                    },
+                  ),
+                ),
+                ...bottom,
+              ],
+            );
+          },
         ),
       ),
     );
   }
 }
 
-/// The bar at the bottom of a phone: the two main views, and More, with the
+/// The bar at the bottom of a phone: the three main views, and More, with the
 /// calendar, the trash and the settings. On Android that is a page like the
-/// other two; a narrow desktop window opens the sidebar as a drawer.
+/// others; a narrow desktop window opens the sidebar as a drawer.
 class PhoneBar extends StatelessWidget {
   const PhoneBar({super.key, required this.onMenu});
 
@@ -166,6 +229,7 @@ class PhoneBar extends StatelessWidget {
             // Touching it again makes something new.
             badge: directory ? Icons.add_rounded : null,
           ),
+          (icon: Icons.timer_outlined, label: 'Time', badge: null),
           (
             icon: Icons.menu_rounded,
             // With a drawer the trash has no page it is part of.
@@ -176,7 +240,8 @@ class PhoneBar extends StatelessWidget {
         selected: switch (ui.view) {
           MainView.schedule => 0,
           MainView.directory => 1,
-          MainView.trash || MainView.more => 2,
+          MainView.time => 2,
+          MainView.trash || MainView.more => 3,
         },
         onTap: (index, bounds) {
           switch (index) {
@@ -186,6 +251,9 @@ class PhoneBar extends StatelessWidget {
               _create(context, bounds.topCenter - Offset(bounds.width / 2, 8));
             case 1:
               ui.showView(MainView.directory);
+            case 2:
+              // Also from another day back to today.
+              ui.showTime();
             default:
               touchScreen ? ui.showView(MainView.more) : onMenu();
           }

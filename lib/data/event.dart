@@ -1,7 +1,7 @@
 import 'dart:convert';
 import 'dart:math';
 
-/// Event types. Every operation on an item is one event.
+/// Event types. Every operation on an item or a time record is one event.
 abstract final class EventType {
   static const create = 'item.create';
   static const rename = 'item.rename';
@@ -13,8 +13,30 @@ abstract final class EventType {
   static const reopen = 'task.reopen';
   static const note = 'note.update';
 
+  // Time records. Their ids take the place of the item's in an event.
+  static const timeCreate = 'time.create';
+  static const timePause = 'time.pause';
+  static const timeResume = 'time.resume';
+  static const timeStop = 'time.stop';
+
+  /// Takes back a stop.
+  static const timeReopen = 'time.reopen';
+
+  /// Corrects the start, the end or the pauses by hand.
+  static const timeAdjust = 'time.adjust';
+  static const timeMark = 'time.mark';
+  static const timeUnmark = 'time.unmark';
+  static const timeLink = 'time.link';
+  static const timeUnlink = 'time.unlink';
+  static const timeNote = 'time.note';
+  static const timeDelete = 'time.delete';
+  static const timeRestore = 'time.restore';
+
   /// Only found in journals of earlier versions; settings have no history now.
   static const setting = 'settings.change';
+
+  /// Whether an event of this type saves a revision of a note.
+  static bool isNote(String type) => type == note || type == timeNote;
 }
 
 /// An immutable record of one operation.
@@ -37,6 +59,8 @@ class LogEvent {
   final String zone;
 
   final String type;
+
+  /// The item or time record the operation was made on.
   final String? itemId;
   final Map<String, Object?> data;
 

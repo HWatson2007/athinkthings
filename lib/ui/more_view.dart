@@ -4,6 +4,7 @@ library;
 
 import 'package:material_ui/material_ui.dart';
 
+import '../data/store.dart';
 import 'app_state.dart';
 import 'format.dart';
 import 'glass.dart';
@@ -23,7 +24,7 @@ class MoreView extends StatelessWidget {
     final ui = scope.ui;
     final p = context.palette;
     final (themeIcon, themeName, nextTheme) = themeChoice(store.theme);
-    final deleted = store.deletedItems.length;
+    final deleted = store.deletedItems.length + store.deletedRecords.length;
 
     return PhonePage(
       title: 'More',

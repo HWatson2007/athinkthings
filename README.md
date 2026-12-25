@@ -1,6 +1,6 @@
 # aThinkThings
 
-A schedule manager for the Linux desktop and for Android phones, written in Flutter (Dart). Data stays on your device unless you turn on [sync](#sync).
+A schedule manager and time tracker for the Linux desktop and for Android phones, written in Flutter (Dart). Data stays on your device unless you turn on [sync](#sync).
 
 ## Running
 
@@ -41,11 +41,15 @@ To uninstall, run `sudo apt remove athinkthings`. Your data is left in place.
 ## Android
 
 The same app runs on Android 8 (API 26) and later. On a screen narrower than 600 dp it has one
-column with a bar at the bottom (**Schedule**, **Directory**, **More**); **More** is a page with
-the calendar, the trash, sync, the time zone and the theme. Tap a task to open its details, and use
-Back to close them. Press and hold a row in the directory for its menu (rename, move,
-delete, add inside a folder); on a touch screen there is no dragging, so items are moved with
-**Move to…**.
+column with a bar at the bottom (**Schedule**, **Directory**, **Time**, **More**); **More** is a
+page with the calendar, the trash, sync, the time zone and the theme. Tap a task to open its
+details, and use Back to close them. Press and hold a row in the directory for its menu (rename,
+move, delete, add inside a folder); on a touch screen there is no dragging, so items are moved with
+**Move to…**. A new task or folder being typed is given up with the **✕** at the end of its row,
+and hiding the keyboard lets the field go.
+
+A round button floats above the bar and starts a [time record](#time-records). While one runs, the
+button shows how long it has been; tap it to pause, flag a moment, finish, or open the record.
 
 You need the Android SDK (`flutter doctor` checks it). The first build downloads Gradle and the
 Android NDK, which is large and takes several minutes. To build an APK for current phones (64-bit
@@ -99,22 +103,48 @@ has a line diff and can be restored. Restoring creates a new revision and keeps 
 
 **Time zone**: choose one at the bottom left, or follow the system.
 
-**Trash**: deleting loses nothing, and items can be restored at any time. A deleted item can be
+**Trash**: deleting loses nothing, and tasks, folders and time records can be restored at any
+time. A deleted item can be
 opened and read; until it is restored, the only change possible is adding lines to the end of its
 note (each addition is a revision). Restore it from its details, or with a right click or long
 press.
 
 | Shortcut | Action |
 | --- | --- |
-| `Ctrl+1` / `Ctrl+2` | Schedule / Directory |
+| `Ctrl+1` / `Ctrl+2` / `Ctrl+3` | Schedule / Directory / Time |
 | `Ctrl+N` | New task |
 | `Alt+←` / `Alt+→` / `Alt+T` | Previous day / next day / today |
 | `Ctrl+S` or `Ctrl+Enter` | Save the note |
 | `Esc` | Discard a single-line edit / close details |
 
+## Time records
+
+A record is a stretch of time you spent: when it started and ended, the pauses in it, the tasks it
+went to (none, one or several), the moments you flagged, and a note.
+
+**The timer** is under the calendar in the sidebar. Press ▶ to start it; while it runs the card has
+pause, flag and finish (✓). Touching the card elsewhere opens the records, or the running one. The timer is worked out from
+the moments you pressed, so it keeps counting while the app is closed. Finishing while paused ends
+the record where the pause began. A paused record cannot be flagged.
+
+**Time** (`Ctrl+3`) shows one day as a timeline, with the time recorded that day and that week, the
+total for each task, and the stretches between records that are not accounted for. A record that
+crosses midnight is counted on each day for the part that falls in it. **Add time** enters a stretch
+afterwards.
+
+**A record** can be opened to correct its start, end and pauses, link or unlink tasks, label or
+remove flags, and write a note. Every change is kept in its history, with what it was before, and
+note revisions can be compared and restored as for tasks. A deleted record goes to the trash.
+
+A task's details show the time spent on it, and can start a timer for it or add the task to the
+running one.
+
 ## Time and time zones
 
-- Every operation on a task or folder records when it happened (UTC) and the time zone in use.
+- Every operation on a task, folder or time record says when it happened (UTC) and the time zone
+  in use.
+- A time record's moments are fixed instants, shown in the chosen zone, which also decides the day
+  they fall on.
 - A **timed entry** is a fixed instant. Changing time zone converts its time, and possibly its date.
 - An **all-day entry** is only a date and does not move between time zones.
 - Zone rules are read from the system's `/usr/share/zoneinfo` and update with the system. Android
@@ -132,11 +162,15 @@ directory. On Android it is in the app's private folder.
 | Table | Contents |
 | --- | --- |
 | `items` | each task and folder as it is now; read at startup |
-| `events` | one row for each operation, only appended to, and whether the sync server has it; read when an item is opened |
+| `records` | each time record as it is now; read at startup |
+| `events` | one row for each operation, only appended to, and whether the sync server has it; read when an item or record is opened |
 | `settings` | the theme and time zone, and the sync server and token; current values only |
 
 An operation and the change it makes are written in one transaction. To back up, close the app and
 copy the directory. Only one instance can open the same data at a time.
+
+Version 4 of the database, which added time records, cannot be opened by earlier versions of the
+app.
 
 ### Upgrading from `journal.jsonl`
 
@@ -156,12 +190,14 @@ the same data. The server is one you run yourself; it is in `server/`.
 **How devices agree.** Every operation has a unique id and a time. A device sends the operations
 the server does not have, asks for those it does not have, and rebuilds its items by applying all
 of them in order of time (equal times by id). The same operations in any order give the same
-items, so a device can be offline for as long as it likes.
+items and time records, so a device can be offline for as long as it likes.
 
 - If two devices change the same thing, the later change wins. For a note the other revision
   stays in its history and can be restored.
 - A new operation is stamped later than every operation the device has seen, so a slow clock
   cannot make a change apply before what it was based on.
+- If two devices each start a timer before they sync, both records are kept, and the timer's
+  buttons work the one started later.
 - A move that would put a folder inside itself, because of a move made on another device, is
   skipped on every device.
 - The theme and time zone are not synced; each device keeps its own.
@@ -201,13 +237,14 @@ server refuses everything.
 - Pointing the app at a different server sends it everything again and reads it from the start.
   Turning sync off keeps the data on the device.
 - One operation can carry at most 1,000,000 characters (a note revision).
-- Version 3 of the database, which holds the sync state, cannot be opened by earlier versions.
+- Update every device to see time records on it. An app without them keeps their operations, and
+  shows them once updated. The server is the same, so it needs no new deployment.
 
 ## Layout
 
 ```
 lib/core/   dates, time zones, time parsing, line diff (no UI)
-lib/data/   events, the database, journal import, application state (Store), syncing
+lib/data/   events, the database, journal import, application state (Store), time records, syncing
 lib/ui/     the interface
 test/       unit and widget tests
 server/     the sync server (a Cloudflare Worker) and its tests

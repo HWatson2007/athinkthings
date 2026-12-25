@@ -20,15 +20,18 @@ import 'app_state.dart';
 import 'glass.dart';
 import 'liquid.dart';
 import 'theme.dart';
+import 'timer.dart' show FloatingTimer;
 
 /// Narrower than a phone held upright; the screens then use one column and
 /// less margin.
 bool isCompact(BuildContext context) => MediaQuery.sizeOf(context).width < 600;
 
-/// Room a scrolling page leaves at its end for the bar that floats over the
-/// bottom of a phone screen, and for the system's own bar below it.
-double barClearance(BuildContext context) =>
-    isCompact(context) ? 84 + MediaQuery.paddingOf(context).bottom : 0;
+/// Room a scrolling page leaves at its end for what floats over the bottom of a
+/// phone screen, the bar and the timer above it, and for the system's own bar
+/// below them.
+double barClearance(BuildContext context) => isCompact(context)
+    ? 84 + FloatingTimer.space + MediaQuery.paddingOf(context).bottom
+    : 0;
 
 /// Whether the screen is touched rather than pointed at. There, nothing may
 /// need a hover, a right click or a drag that a scroll would also start.
@@ -53,6 +56,53 @@ void dropFocus(PointerDownEvent down) {
   }
 
   router.addRoute(down.pointer, watch);
+}
+
+/// On Android, hiding the keyboard (with Back, say) leaves the field focused,
+/// its cursor blinking, until something else is touched — and on a full page
+/// what can be touched is mostly tasks, which open. So the field is let go along
+/// with the keyboard.
+class LetGoWithKeyboard extends StatefulWidget {
+  const LetGoWithKeyboard({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  State<LetGoWithKeyboard> createState() => _LetGoWithKeyboardState();
+}
+
+class _LetGoWithKeyboardState extends State<LetGoWithKeyboard>
+    with WidgetsBindingObserver {
+  /// Whether the keyboard was up the last time the screen changed.
+  bool _up = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeMetrics() {
+    final up = View.of(context).viewInsets.bottom > 0;
+    final hidden = _up && !up;
+    _up = up;
+    // A keyboard that goes because the app does is back with it.
+    if (!hidden || !touchScreen || windowInactive()) return;
+    final focus = FocusManager.instance.primaryFocus;
+    if (focus?.context?.findAncestorStateOfType<EditableTextState>() != null) {
+      focus!.unfocus();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
 }
 
 /// Common hover and click handling.
@@ -826,7 +876,7 @@ void showToast(BuildContext context, String message, {VoidCallback? onUndo}) {
               12,
               0,
               12,
-              72 + MediaQuery.paddingOf(context).bottom,
+              72 + FloatingTimer.space + MediaQuery.paddingOf(context).bottom,
             )
           : null,
       persist: false,

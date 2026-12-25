@@ -6,6 +6,9 @@ import 'apply.dart' as rules;
 import 'event.dart';
 import 'item.dart';
 import 'storage.dart';
+import 'time_record.dart';
+
+part 'time_store.dart';
 
 enum ThemeSetting { system, light, dark }
 
@@ -25,6 +28,9 @@ class Store extends ChangeNotifier {
   }) : _clock = clock ?? DateTime.now {
     final snapshot = _storage.load();
     snapshot.items.forEach(_put);
+    for (final record in snapshot.records) {
+      _records[record.id] = record;
+    }
     _lastEventAt = snapshot.lastEventAt;
     _zoneSetting = snapshot.settings[SettingKey.timezone];
     _theme =
@@ -43,6 +49,9 @@ class Store extends ChangeNotifier {
 
   /// The items directly in each folder (null is the root), deleted ones included.
   final _children = <String?, List<Item>>{};
+
+  /// The time records, deleted ones included.
+  final _records = <String, TimeRecord>{};
 
   /// The history read last, so that rebuilding a screen does not query again.
   ({String id, List<LogEvent> events})? _recent;
@@ -181,7 +190,8 @@ class Store extends ChangeNotifier {
         localize(item.schedule!).date,
   };
 
-  /// Every operation on an item, oldest first. Read from storage when asked for.
+  /// Every operation on an item or time record, oldest first. Read from storage
+  /// when asked for.
   List<LogEvent> historyOf(String id) {
     if (_recent?.id != id) {
       _recent = (id: id, events: List.unmodifiable(_storage.historyOf(id)));
@@ -193,7 +203,7 @@ class Store extends ChangeNotifier {
     var number = 0;
     return [
       for (final event in historyOf(id))
-        if (event.type == EventType.note)
+        if (EventType.isNote(event.type))
           (
             number: ++number,
             text: event.data['text'] as String? ?? '',
@@ -220,7 +230,7 @@ class Store extends ChangeNotifier {
     if (name.isEmpty) return null;
     if (parentId != null && _items[parentId]?.isFolder != true) return null;
     final id = LogEvent.newId();
-    final written = _record(EventType.create, id, {
+    final written = _commit(EventType.create, id, {
       'kind': kind.name,
       'title': name,
       'parent': ?parentId,
@@ -234,7 +244,7 @@ class Store extends ChangeNotifier {
     final name = title.trim();
     if (item == null || name.isEmpty) return false;
     if (item.title == name) return true;
-    return _record(EventType.rename, id, {'title': name, 'from': item.title});
+    return _commit(EventType.rename, id, {'title': name, 'from': item.title});
   }
 
   bool move(String id, String? parentId) {
@@ -243,7 +253,7 @@ class Store extends ChangeNotifier {
     if (parentId != null && _items[parentId]?.isFolder != true) return false;
     if (isSameOrInside(parentId, id)) return false;
     if (item.parentId == parentId) return true;
-    return _record(EventType.move, id, {
+    return _commit(EventType.move, id, {
       'parent': parentId,
       'from': item.parentId,
     });
@@ -253,7 +263,7 @@ class Store extends ChangeNotifier {
     final item = _items[id];
     if (item == null || item.isFolder) return false;
     if (item.schedule == schedule) return true;
-    return _record(EventType.schedule, id, {
+    return _commit(EventType.schedule, id, {
       'schedule': schedule?.toJson(),
       'from': item.schedule?.toJson(),
     });
@@ -263,7 +273,7 @@ class Store extends ChangeNotifier {
     final item = _items[id];
     if (item == null || item.isFolder) return false;
     if (item.isDone == done) return true;
-    return _record(done ? EventType.complete : EventType.reopen, id);
+    return _commit(done ? EventType.complete : EventType.reopen, id);
   }
 
   /// Saves a new note revision. [restoredFrom] is the revision it was restored from.
@@ -271,7 +281,7 @@ class Store extends ChangeNotifier {
     final item = _items[id];
     if (item == null) return false;
     if (item.note == text) return true;
-    return _record(EventType.note, id, {
+    return _commit(EventType.note, id, {
       'text': text,
       'restoredFrom': ?restoredFrom,
     });
@@ -282,7 +292,7 @@ class Store extends ChangeNotifier {
     final item = _items[id];
     if (item == null) return false;
     if (item.deletedAt != null) return true;
-    return _record(EventType.delete, id);
+    return _commit(EventType.delete, id);
   }
 
   bool restore(String id) {
@@ -291,7 +301,7 @@ class Store extends ChangeNotifier {
     // If a parent is still deleted, restore to the root; otherwise it would stay hidden.
     final parent = _items[item.parentId];
     if (parent != null && !isVisible(parent) && !move(id, null)) return false;
-    return _record(EventType.restore, id);
+    return _commit(EventType.restore, id);
   }
 
   bool setZoneSetting(String? name) {
@@ -330,6 +340,11 @@ class Store extends ChangeNotifier {
     _items.clear();
     _children.clear();
     snapshot!.items.forEach(_put);
+    _records
+      ..clear()
+      ..addEntries([
+        for (final record in snapshot!.records) MapEntry(record.id, record),
+      ]);
     _lastEventAt = snapshot!.lastEventAt;
     _recent = null;
     notifyListeners();
@@ -338,11 +353,21 @@ class Store extends ChangeNotifier {
 
   // ───────────────────────── Internals
 
-  bool _record(
+  bool _commit(
     String type,
     String itemId, [
     Map<String, Object?> data = const {},
   ]) {
+    final event = _event(type, itemId, data);
+    final next = rules.applyEvent(_items, event);
+    if (next == null || !_write(() => _storage.save(event, next))) return false;
+    _put(next);
+    _committed(event);
+    return true;
+  }
+
+  /// An operation made now.
+  LogEvent _event(String type, String id, Map<String, Object?> data) {
     // Later than every operation known here, even when this clock is behind
     // that of the device which made it: an operation made after seeing another
     // must be applied after it, and an equal time would leave that to chance.
@@ -351,21 +376,21 @@ class Store extends ChangeNotifier {
     if (last != null && !at.isAfter(last)) {
       at = last.add(const Duration(microseconds: 1));
     }
-    final event = LogEvent(
+    return LogEvent(
       id: LogEvent.newId(),
       at: at,
       zone: zone.name,
       type: type,
-      itemId: itemId,
+      itemId: id,
       data: data,
     );
-    final next = rules.applyEvent(_items, event);
-    if (next == null || !_write(() => _storage.save(event, next))) return false;
-    _put(next);
-    _lastEventAt = at;
-    if (_recent?.id == itemId) _recent = null;
+  }
+
+  /// Notes that [event] has been saved and applied.
+  void _committed(LogEvent event) {
+    _lastEventAt = event.at;
+    if (_recent?.id == event.itemId) _recent = null;
     notifyListeners();
-    return true;
   }
 
   /// Runs a write; on failure reports it and returns false.

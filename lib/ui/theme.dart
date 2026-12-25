@@ -200,6 +200,11 @@ TextStyle mono(double size, {Color? color, FontWeight? weight}) => TextStyle(
   fontFeatures: const [FontFeature.tabularFigures()],
 );
 
+/// [mono] for a length of time such as "2h 15m": a space as wide as a figure
+/// would pull its two parts apart.
+TextStyle monoSpan(double size, {Color? color, FontWeight? weight}) =>
+    mono(size, color: color, weight: weight).copyWith(wordSpacing: -size / 4);
+
 ThemeData buildTheme(Brightness brightness) {
   final p = brightness == Brightness.dark ? Palette.dark : Palette.light;
   return ThemeData(

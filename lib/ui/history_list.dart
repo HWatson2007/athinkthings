@@ -1,20 +1,33 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../core/civil_date.dart';
 import '../core/line_diff.dart';
 import '../data/event.dart';
 import '../data/item.dart';
 import '../data/store.dart';
+import '../data/time_record.dart';
 import 'app_state.dart';
 import 'format.dart';
 import 'glass.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
-/// Every operation on an item, newest first.
+/// Every operation on an item or time record, newest first.
 class HistoryList extends StatefulWidget {
-  const HistoryList({super.key, required this.item});
+  const HistoryList({
+    super.key,
+    required this.id,
+    required this.note,
+    required this.onRestore,
+  });
 
-  final Item item;
+  final String id;
+
+  /// The note as it is now.
+  final String note;
+
+  /// Saves an older revision again; null where the note cannot be replaced.
+  final void Function(NoteVersion version)? onRestore;
 
   @override
   State<HistoryList> createState() => _HistoryListState();
@@ -28,8 +41,8 @@ class _HistoryListState extends State<HistoryList> {
   Widget build(BuildContext context) {
     final scope = AppScope.of(context);
     final store = scope.store;
-    final events = store.historyOf(widget.item.id);
-    final versions = store.noteVersions(widget.item.id);
+    final events = store.historyOf(widget.id);
+    final versions = store.noteVersions(widget.id);
     final byEvent = {for (final v in versions) v.event.id: v};
 
     return Column(
@@ -80,7 +93,9 @@ class _HistoryListState extends State<HistoryList> {
                   height: 10,
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
-                    color: event.type == EventType.complete
+                    color:
+                        event.type == EventType.complete ||
+                            event.type == EventType.timeStop
                         ? p.accent
                         : p.inkFaint.withValues(alpha: 0.55),
                   ),
@@ -164,9 +179,8 @@ class _HistoryListState extends State<HistoryList> {
                   if (expanded && diff != null) ...[
                     const SizedBox(height: 8),
                     _DiffBox(diff),
-                    // Not while deleted: its note can only be added to.
-                    if (version!.text != widget.item.note &&
-                        store.isVisible(widget.item)) ...[
+                    if (version!.text != widget.note &&
+                        widget.onRestore != null) ...[
                       const SizedBox(height: 8),
                       AppButton(
                         label: 'Restore version ${version.number}',
@@ -189,11 +203,7 @@ class _HistoryListState extends State<HistoryList> {
     final scope = AppScope.of(context);
     // Save what is being edited as a revision first so it is not overwritten.
     if (!scope.ui.drafts.flush()) return;
-    scope.store.setNote(
-      widget.item.id,
-      version.text,
-      restoredFrom: version.number,
-    );
+    widget.onRestore?.call(version);
   }
 
   String _describe(Store store, LogEvent event, NoteVersion? version) {
@@ -229,17 +239,93 @@ class _HistoryListState extends State<HistoryList> {
         return 'Marked as done';
       case EventType.reopen:
         return 'Marked as not done';
-      case EventType.note:
+      case EventType.note || EventType.timeNote:
         final restored = data['restoredFrom'];
         return restored == null
             ? 'Updated note  ·  version ${version?.number}'
             : 'Restored note to version $restored  ·  saved as version ${version?.number}';
-      case EventType.delete:
+      case EventType.delete || EventType.timeDelete:
         return 'Deleted';
-      case EventType.restore:
+      case EventType.restore || EventType.timeRestore:
         return 'Restored';
       default:
-        return event.type;
+        return _describeTime(store, event) ?? event.type;
+    }
+  }
+
+  /// What an operation on a time record did; null for one not known here.
+  String? _describeTime(Store store, LogEvent event) {
+    final data = event.data;
+    final from = data['from'] is Map ? data['from'] as Map : const {};
+
+    String when(Object? json) {
+      final instant = parseInstant(json);
+      return instant == null
+          ? 'running'
+          : stamp(instant, store.zone, store.today, inline: true);
+    }
+
+    String time(Object? json) {
+      final instant = parseInstant(json);
+      return instant == null ? 'now' : clockAt(instant, store.zone);
+    }
+
+    String pauses(Object? json) {
+      final list = json is List ? json : const [];
+      if (list.isEmpty) return 'none';
+      return [
+        for (final pause in list)
+          if (pause is Map) '${time(pause['from'])}–${time(pause['to'])}',
+      ].join(', ');
+    }
+
+    String task(Object? id) {
+      final title = store.item(id is String ? id : null)?.title;
+      return title == null ? 'a task' : '“$title”';
+    }
+
+    String label(Object? text) => text is String ? ' “$text”' : '';
+
+    switch (event.type) {
+      case EventType.timeCreate:
+        if (data['end'] == null) return 'Started the timer';
+        final start = parseInstant(data['start']);
+        final end = parseInstant(data['end']);
+        if (start == null || end == null) return 'Added by hand';
+        final sameDay =
+            CivilDate.of(store.zone.toWall(start)) ==
+            CivilDate.of(store.zone.toWall(end));
+        return 'Added by hand: ${when(data['start'])} – '
+            '${sameDay ? time(data['end']) : when(data['end'])}';
+      case EventType.timePause:
+        return 'Paused';
+      case EventType.timeResume:
+        return 'Resumed';
+      case EventType.timeStop:
+        return 'Finished';
+      case EventType.timeReopen:
+        return 'Took back the finish';
+      case EventType.timeAdjust:
+        return [
+          if (data.containsKey('start'))
+            'Start: ${when(from['start'])} → ${when(data['start'])}',
+          if (data.containsKey('end'))
+            'End: ${when(from['end'])} → ${when(data['end'])}',
+          if (data.containsKey('pauses'))
+            'Pauses: ${pauses(from['pauses'])} → ${pauses(data['pauses'])}',
+        ].join('\n');
+      case EventType.timeMark:
+        if (from.isEmpty) return 'Flag at ${time(data['at'])}';
+        return 'Changed a flag: ${time(from['at'])}${label(from['label'])} → '
+            '${time(data['at'])}${label(data['label'])}';
+      case EventType.timeUnmark:
+        return 'Removed the flag at ${time(data['at'])}';
+      case EventType.timeLink:
+        return 'Linked ${task(data['task'])}';
+      case EventType.timeUnlink:
+        return 'Unlinked ${task(data['task'])}';
+      default:
+        return null;
     }
   }
 }

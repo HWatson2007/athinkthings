@@ -7,6 +7,7 @@ import 'package:athinkthings/data/sqlite_storage.dart';
 import 'package:athinkthings/data/storage.dart';
 import 'package:athinkthings/data/store.dart';
 import 'package:athinkthings/data/sync.dart';
+import 'package:athinkthings/data/time_record.dart';
 import 'package:athinkthings/ui/app.dart';
 import 'package:athinkthings/ui/fonts.dart';
 import 'package:flutter/services.dart';
@@ -29,6 +30,13 @@ class TestStorage implements Storage {
   void save(LogEvent event, Item item) {
     _check();
     _database.save(event, item);
+    events.add(event);
+  }
+
+  @override
+  void saveRecord(LogEvent event, TimeRecord record) {
+    _check();
+    _database.saveRecord(event, record);
     events.add(event);
   }
 

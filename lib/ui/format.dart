@@ -44,6 +44,29 @@ String _two(int n) => n.toString().padLeft(2, '0');
 
 String clock(int minutes) => '${_two(minutes ~/ 60)}:${_two(minutes % 60)}';
 
+/// The time of day of [instant] in [zone]: `14:03`.
+String clockAt(DateTime instant, Zone zone) {
+  final wall = zone.toWall(instant);
+  return clock(wall.hour * 60 + wall.minute);
+}
+
+/// A length of time: `1h 05m`, `35m`, `40s`. Without [seconds], less than a
+/// minute is `0m`.
+String span(Duration length, {bool seconds = true}) {
+  if (length.inMinutes == 0) {
+    return seconds && length.inSeconds > 0 ? '${length.inSeconds}s' : '0m';
+  }
+  final minutes = length.inMinutes;
+  return minutes < 60
+      ? '${minutes}m'
+      : '${minutes ~/ 60}h ${_two(minutes % 60)}m';
+}
+
+/// As a running timer shows it: `0:05:09`.
+String stopwatch(Duration length) =>
+    '${length.inHours}:${_two(length.inMinutes % 60)}:'
+    '${_two(length.inSeconds % 60)}';
+
 /// `1 folder`, `2 folders`.
 String plural(int count, String noun) => '$count $noun${count == 1 ? '' : 's'}';
 

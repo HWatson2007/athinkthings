@@ -1,10 +1,15 @@
 /// Mini calendar and the date, folder and time zone dialogs.
 library;
 
+import 'dart:math' as math;
+
 import 'package:material_ui/material_ui.dart';
 
 import '../core/civil_date.dart';
+import '../core/time_input.dart';
+import '../data/item.dart';
 import '../data/store.dart';
+import 'app_state.dart';
 import 'format.dart';
 import 'glass.dart';
 import 'theme.dart';
@@ -20,6 +25,7 @@ class MiniCalendar extends StatelessWidget {
     required this.onMonth,
     this.marked = const {},
     this.large = false,
+    this.dayHeight,
   });
 
   /// Any day of the month on display.
@@ -32,6 +38,12 @@ class MiniCalendar extends StatelessWidget {
 
   /// Taller days and larger figures, for a finger on a page of its own.
   final bool large;
+
+  /// Overrides how tall a week is, where six would not fit otherwise.
+  final double? dayHeight;
+
+  /// What the month's name and the days of the week take above the weeks.
+  static const headerHeight = 60.0;
 
   @override
   Widget build(BuildContext context) {
@@ -95,6 +107,8 @@ class MiniCalendar extends StatelessWidget {
 
   Widget _day(BuildContext context, CivilDate date) {
     final p = context.palette;
+    final height = dayHeight ?? (large ? 44.0 : 34.0);
+    final circle = large ? 40.0 : math.min(33.0, height);
     final inMonth = date.month == month.month;
     final isSelected = date == selected;
     final isToday = date == today;
@@ -110,11 +124,11 @@ class MiniCalendar extends StatelessWidget {
       onTap: () => onSelect(date),
       focusShape: const CircleBorder(),
       builder: (context, hovered) => SizedBox(
-        height: large ? 44 : 34,
+        height: height,
         child: Center(
           child: Container(
-            width: large ? 40 : 33,
-            height: large ? 40 : 33,
+            width: circle,
+            height: circle,
             decoration: BoxDecoration(
               color: isSelected
                   ? p.active
@@ -136,7 +150,11 @@ class MiniCalendar extends StatelessWidget {
                 ),
                 if (marked.contains(date))
                   Positioned(
-                    bottom: large ? 5 : 3,
+                    bottom: large
+                        ? 5
+                        : height < 30
+                        ? 0
+                        : 3,
                     child: Container(
                       width: 4,
                       height: 4,
@@ -285,6 +303,327 @@ Future<({String? folderId})?> pickFolder(
       },
     ),
   );
+}
+
+/// Asks for two times of day, in minutes from midnight. Null if cancelled.
+Future<({int from, int to})?> pickRange(
+  BuildContext context, {
+  required String title,
+  required String action,
+  required int from,
+  required int to,
+}) => showGlassDialog<({int from, int to})>(
+  context,
+  width: 330,
+  child: _RangePicker(title: title, action: action, from: from, to: to),
+);
+
+class _RangePicker extends StatefulWidget {
+  const _RangePicker({
+    required this.title,
+    required this.action,
+    required this.from,
+    required this.to,
+  });
+
+  final String title;
+  final String action;
+  final int from;
+  final int to;
+
+  @override
+  State<_RangePicker> createState() => _RangePickerState();
+}
+
+class _RangePickerState extends State<_RangePicker> {
+  late final _from = TextEditingController(text: clock(widget.from));
+  late final _to = TextEditingController(text: clock(widget.to));
+  String? _problem;
+
+  @override
+  void dispose() {
+    _from.dispose();
+    _to.dispose();
+    super.dispose();
+  }
+
+  void _submit() {
+    final from = parseTimeOfDay(_from.text);
+    final to = parseTimeOfDay(_to.text);
+    if (from == null || to == null || from == to) {
+      setState(() => _problem = 'Enter two different times, like 9:30');
+      return;
+    }
+    Navigator.pop(context, (from: from, to: to));
+  }
+
+  Widget _field(String label, TextEditingController controller) {
+    final p = context.palette;
+    return Expanded(
+      child: Glass(
+        color: p.glassHover,
+        height: 56,
+        padding: const EdgeInsets.symmetric(horizontal: 18),
+        child: Row(
+          children: [
+            Text(label, style: sans(FontSize.label, color: p.inkFaint)),
+            const SizedBox(width: 10),
+            Expanded(
+              child: TextField(
+                onTapOutside: dropFocus,
+                key: ValueKey('range-$label'),
+                controller: controller,
+                keyboardType: TextInputType.datetime,
+                style: mono(FontSize.body, color: p.ink),
+                decoration: bareInput(context),
+                // The whole time is typed over.
+                onTap: () => controller.selection = TextSelection(
+                  baseOffset: 0,
+                  extentOffset: controller.text.length,
+                ),
+                onSubmitted: (_) => _submit(),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    return Padding(
+      padding: const EdgeInsets.all(20),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(10, 2, 10, 14),
+            child: Text(
+              widget.title,
+              style: sans(
+                FontSize.title,
+                color: p.ink,
+                weight: FontWeight.w600,
+              ),
+            ),
+          ),
+          Row(
+            children: [
+              _field('From', _from),
+              const SizedBox(width: 8),
+              _field('To', _to),
+            ],
+          ),
+          if (_problem != null)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(10, 10, 10, 0),
+              child: Text(
+                _problem!,
+                style: sans(FontSize.caption, color: p.danger),
+              ),
+            ),
+          const SizedBox(height: 16),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.end,
+            children: [
+              AppButton(
+                label: 'Cancel',
+                tone: ButtonTone.plain,
+                onTap: () => Navigator.pop(context),
+              ),
+              const SizedBox(width: 8),
+              AppButton(
+                label: widget.action,
+                tone: ButtonTone.primary,
+                onTap: _submit,
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Links tasks to a time record and unlinks them.
+Future<void> pickTasks(BuildContext context, {required String recordId}) =>
+    showGlassDialog<void>(
+      context,
+      width: 440,
+      child: _TaskPicker(recordId: recordId),
+    );
+
+class _TaskPicker extends StatefulWidget {
+  const _TaskPicker({required this.recordId});
+
+  final String recordId;
+
+  @override
+  State<_TaskPicker> createState() => _TaskPickerState();
+}
+
+class _TaskPickerState extends State<_TaskPicker> {
+  String _query = '';
+
+  /// The order of the list, taken once so that rows do not move when ticked.
+  List<String>? _order;
+
+  List<Item> _tasks(Store store) {
+    final order = _order ??= () {
+      final linked = store.record(widget.recordId)?.taskIds ?? const [];
+      int rank(Item task) => linked.contains(task.id)
+          ? 0
+          : task.isDone
+          ? 2
+          : 1;
+      final tasks = store.visibleItems.where((i) => !i.isFolder).toList()
+        ..sort((a, b) {
+          final byRank = rank(a).compareTo(rank(b));
+          return byRank != 0 ? byRank : b.order.compareTo(a.order);
+        });
+      return [for (final task in tasks) task.id];
+    }();
+    final wanted = _query.trim().toLowerCase();
+    return [
+      for (final id in order)
+        if (store.item(id) case final task?)
+          if (task.title.toLowerCase().contains(wanted)) task,
+    ];
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final store = AppScope.of(context).store;
+    final p = context.palette;
+    final tasks = _tasks(store);
+    final linked = store.record(widget.recordId)?.taskIds ?? const [];
+
+    return SizedBox(
+      height: 480,
+      child: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(14, 14, 14, 8),
+            child: Glass(
+              color: p.glassHover,
+              height: 56,
+              padding: const EdgeInsets.symmetric(horizontal: 22),
+              child: Row(
+                children: [
+                  Icon(Icons.search_rounded, size: 22, color: p.inkFaint),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: TextField(
+                      onTapOutside: dropFocus,
+                      // On a phone the keyboard would hide half of the list.
+                      autofocus: !touchScreen,
+                      style: sans(FontSize.body, color: p.ink),
+                      decoration: bareInput(context, hint: 'Search tasks'),
+                      onChanged: (value) => setState(() => _query = value),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          Expanded(
+            child: tasks.isEmpty
+                ? Center(
+                    child: Text(
+                      _query.isEmpty
+                          ? 'There are no tasks'
+                          : 'No matching task',
+                      style: sans(FontSize.label, color: p.inkFaint),
+                    ),
+                  )
+                : ListView.builder(
+                    padding: const EdgeInsets.fromLTRB(14, 0, 14, 8),
+                    itemExtent: 60,
+                    itemCount: tasks.length,
+                    itemBuilder: (context, i) {
+                      final task = tasks[i];
+                      final on = linked.contains(task.id);
+                      return Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 2),
+                        child: Semantics(
+                          checked: on,
+                          child: Hoverable(
+                            onTap: () => on
+                                ? store.unlinkTask(widget.recordId, task.id)
+                                : store.linkTask(widget.recordId, task.id),
+                            builder: (context, hovered) => Glass(
+                              color: on
+                                  ? p.accentSoft
+                                  : hovered
+                                  ? p.glassHover
+                                  : p.glassHover.withValues(alpha: 0),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 18,
+                              ),
+                              child: Row(
+                                children: [
+                                  Expanded(
+                                    child: Column(
+                                      mainAxisAlignment:
+                                          MainAxisAlignment.center,
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        StruckText(
+                                          task.title,
+                                          maxLines: 1,
+                                          struck: task.isDone,
+                                          lineColor: p.inkFaint,
+                                          style: sans(
+                                            FontSize.body,
+                                            color: task.isDone
+                                                ? p.inkFaint
+                                                : p.ink,
+                                          ),
+                                        ),
+                                        if (task.parentId != null)
+                                          Text(
+                                            store.pathLabel(task.parentId),
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: sans(13, color: p.inkFaint),
+                                          ),
+                                      ],
+                                    ),
+                                  ),
+                                  if (on)
+                                    Icon(
+                                      Icons.check_rounded,
+                                      size: 20,
+                                      color: p.accent,
+                                    ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(14, 4, 14, 14),
+            child: Align(
+              alignment: Alignment.centerRight,
+              child: AppButton(
+                label: 'Done',
+                tone: ButtonTone.primary,
+                onTap: () => Navigator.pop(context),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 Future<void> pickZone(BuildContext context, Store store) =>

@@ -13,9 +13,13 @@ import 'directory_view.dart';
 import 'glass.dart';
 import 'liquid.dart';
 import 'more_view.dart';
+import 'record_panel.dart';
 import 'schedule_view.dart';
+import 'side_panel.dart';
 import 'sidebar.dart';
 import 'theme.dart';
+import 'time_view.dart';
+import 'timer.dart';
 import 'trash_view.dart';
 import 'widgets.dart';
 
@@ -116,7 +120,8 @@ class _AThinkThingsAppState extends State<AThinkThingsApp> {
       builder: (context, _) => MaterialApp(
         title: 'aThinkThings',
         debugShowCheckedModeBanner: false,
-        builder: (context, child) => LiquidHost(child: child!),
+        builder: (context, child) =>
+            LetGoWithKeyboard(child: LiquidHost(child: child!)),
         theme: buildTheme(Brightness.light),
         darkTheme: buildTheme(Brightness.dark),
         themeMode: switch (widget.store.theme) {
@@ -151,8 +156,14 @@ class _ShellState extends State<_Shell> {
     final ui = scope.ui;
     final item = store.item(ui.selectedId);
     final selected = item != null && store.isVisible(item) ? item : null;
-    // In the trash a deleted item is opened too, to be read and added to.
-    final detail = ui.view == MainView.trash ? item : selected;
+    // In the trash something deleted is opened too, to be read and added to.
+    final trash = ui.view == MainView.trash;
+    final detail = trash ? item : selected;
+    final record = store.record(ui.selectedId);
+    final timed = record != null && (trash || record.deletedAt == null)
+        ? record
+        : null;
+    final open = detail != null || timed != null;
     final dark = Theme.of(context).brightness == Brightness.dark;
     final bars = dark ? Brightness.light : Brightness.dark;
 
@@ -163,6 +174,8 @@ class _ShellState extends State<_Shell> {
             ui.showView(MainView.schedule),
         const SingleActivator(LogicalKeyboardKey.digit2, control: true): () =>
             ui.showView(MainView.directory),
+        const SingleActivator(LogicalKeyboardKey.digit3, control: true):
+            ui.showTime,
         const SingleActivator(LogicalKeyboardKey.keyN, control: true): () {
           ui.showView(MainView.directory);
           ui.startAdding(
@@ -195,13 +208,14 @@ class _ShellState extends State<_Shell> {
                 phone &&
                 touchScreen &&
                 ui.view == MainView.directory &&
-                detail == null &&
+                !open &&
                 store.error == null &&
                 _warning == null;
 
             final view = switch (ui.view) {
               MainView.schedule => const ScheduleView(),
               MainView.directory => const DirectoryView(),
+              MainView.time => const TimeView(),
               MainView.trash => const TrashView(),
               // Turned wide, the sidebar holds what the page does.
               MainView.more => phone ? const MoreView() : const ScheduleView(),
@@ -214,14 +228,12 @@ class _ShellState extends State<_Shell> {
               // named here: left to itself, Android takes Back for "leave".
               canPop:
                   !phone ||
-                  (!_drawerOpen &&
-                      detail == null &&
-                      ui.view == MainView.schedule),
+                  (!_drawerOpen && !open && ui.view == MainView.schedule),
               onPopInvokedWithResult: (didPop, _) {
                 if (didPop) return;
                 if (_drawerOpen) {
                   _scaffold.currentState?.closeDrawer();
-                } else if (detail != null) {
+                } else if (open) {
                   ui.select(null);
                 } else if (ui.view == MainView.trash && touchScreen) {
                   ui.showView(MainView.more);
@@ -285,16 +297,13 @@ class _ShellState extends State<_Shell> {
                             children: [
                               Positioned.fill(
                                 key: const ValueKey('page'),
-                                right: detail != null && !floating
-                                    ? DetailPanel.width + DetailPanel.margin
+                                right: open && !floating
+                                    ? SidePanel.width + SidePanel.margin
                                     : 0,
                                 child: phone
                                     // Hidden, not removed, while the details
                                     // cover it, so that its scroll position stays.
-                                    ? Offstage(
-                                        offstage: detail != null,
-                                        child: view,
-                                      )
+                                    ? Offstage(offstage: open, child: view)
                                     : Row(
                                         crossAxisAlignment:
                                             CrossAxisAlignment.stretch,
@@ -331,7 +340,19 @@ class _ShellState extends State<_Shell> {
                                 ),
                               // The pages scroll under it; they leave room at their
                               // end.
-                              if (phone && detail == null && !keyboard)
+                              // The timer, within reach above the bar. The Time
+                              // page has it in its own place.
+                              if (phone &&
+                                  !open &&
+                                  !keyboard &&
+                                  ui.view != MainView.time)
+                                Positioned(
+                                  key: const ValueKey('float'),
+                                  right: 16,
+                                  bottom: 74 + inset,
+                                  child: const FloatingTimer(),
+                                ),
+                              if (phone && !open && !keyboard)
                                 Positioned(
                                   key: const ValueKey('phone-bar'),
                                   left: 0,
@@ -344,18 +365,24 @@ class _ShellState extends State<_Shell> {
                                 ),
                               // Same key either way, so resizing the window keeps
                               // what is being typed.
-                              if (detail != null)
+                              if (open)
                                 Positioned(
                                   key: const ValueKey('details'),
                                   top: 0,
                                   right: 0,
                                   bottom: phone ? inset : 0,
                                   left: phone ? 0 : null,
-                                  child: DetailPanel(
-                                    item: detail,
-                                    floating: floating,
-                                    fullScreen: phone,
-                                  ),
+                                  child: detail != null
+                                      ? DetailPanel(
+                                          item: detail,
+                                          floating: floating,
+                                          fullScreen: phone,
+                                        )
+                                      : RecordPanel(
+                                          record: timed!,
+                                          floating: floating,
+                                          fullScreen: phone,
+                                        ),
                                 ),
                             ],
                           ),

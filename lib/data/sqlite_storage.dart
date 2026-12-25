@@ -6,13 +6,30 @@ import 'apply.dart';
 import 'event.dart';
 import 'item.dart';
 import 'storage.dart';
+import 'time_record.dart';
 
-const _schemaVersion = 3;
+const _schemaVersion = 4;
 
-/// `events` has one row for each operation on an item and is only appended to; an
-/// operation is held once, whatever its source, and `pushed` says whether the
-/// sync server is known to have it. `items` holds each item as it is now, so
-/// starting up does not replay history.
+const _createRecords = '''
+  CREATE TABLE records(
+    id TEXT PRIMARY KEY,
+    started_at TEXT NOT NULL,
+    ended_at TEXT,
+    pauses TEXT NOT NULL,
+    marks TEXT NOT NULL,
+    tasks TEXT NOT NULL,
+    note TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    deleted_at TEXT
+  ) STRICT
+  ''';
+
+/// `events` has one row for each operation on an item or a time record (its id
+/// is in `item_id` either way) and is only appended to; an operation is held
+/// once, whatever its source, and `pushed` says whether the sync server is known
+/// to have it. `items` and `records` hold each one as it is now, so starting up
+/// does not replay history.
 const _schema = [
   '''
   CREATE TABLE items(
@@ -45,6 +62,7 @@ const _schema = [
   'CREATE UNIQUE INDEX events_by_id ON events(id)',
   'CREATE INDEX events_unpushed ON events(seq) WHERE pushed = 0',
   'CREATE TABLE settings(key TEXT PRIMARY KEY, value TEXT NOT NULL) STRICT',
+  _createRecords,
 ];
 
 /// The statements that bring a database of version n to version n + 1, at index
@@ -63,6 +81,8 @@ const _upgrades = [
     'ALTER TABLE events ADD COLUMN pushed INTEGER NOT NULL DEFAULT 0',
     'CREATE INDEX events_unpushed ON events(seq) WHERE pushed = 0',
   ],
+  // Version 4: time records.
+  [_createRecords],
 ];
 
 /// The data in one SQLite database.
@@ -98,6 +118,13 @@ class SqliteStorage implements Storage {
           for (final step in _upgrades.skip(version - 1)) {
             step.forEach(db.execute);
           }
+          // Operations on time records may be held already, taken in from
+          // another device by a version that did not know them.
+          if (version < 4) {
+            storage._putRecords(
+              replayRecords(storage._events('SELECT * FROM events')).values,
+            );
+          }
           db.userVersion = _schemaVersion;
         });
       }
@@ -130,12 +157,21 @@ class SqliteStorage implements Storage {
     'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
   );
 
+  late final _putRecord = _db.prepare(
+    'INSERT OR REPLACE INTO records(id, started_at, ended_at, pauses, marks, '
+    'tasks, note, created_at, updated_at, deleted_at) '
+    'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+  );
+
   @override
   Snapshot load() => _guard(
     () => (
       items: [
         for (final row in _db.select('SELECT * FROM items ORDER BY ord'))
           _item(row),
+      ],
+      records: [
+        for (final row in _db.select('SELECT * FROM records')) _record(row),
       ],
       settings: {
         for (final row in _db.select('SELECT key, value FROM settings'))
@@ -162,6 +198,12 @@ class SqliteStorage implements Storage {
   });
 
   @override
+  void saveRecord(LogEvent event, TimeRecord record) => _transaction(() {
+    _insertEvent.execute(_eventRow(event));
+    _putRecord.execute(_recordRow(record));
+  });
+
+  @override
   void saveSetting(String key, String? value) => _guard(() {
     if (value == null) {
       _db.execute('DELETE FROM settings WHERE key = ?', [key]);
@@ -184,11 +226,13 @@ class SqliteStorage implements Storage {
       _setPushed.execute([event.id]);
     }
     if (added > 0) {
-      final items = replay(_events('SELECT * FROM events'));
+      final all = _events('SELECT * FROM events');
       _db.execute('DELETE FROM items');
-      for (final item in items.values) {
+      for (final item in replay(all).values) {
         _putItem.execute(_itemRow(item));
       }
+      _db.execute('DELETE FROM records');
+      _putRecords(replayRecords(all).values);
     }
     return added;
   });
@@ -231,11 +275,17 @@ class SqliteStorage implements Storage {
   /// Arrival order differs between devices, so the history is in the order
   /// operations are applied in, not the order they were written here.
   @override
-  List<LogEvent> historyOf(String itemId) => _guard(
+  List<LogEvent> historyOf(String id) => _guard(
     () =>
-        _events('SELECT * FROM events WHERE item_id = ?', [itemId])
+        _events('SELECT * FROM events WHERE item_id = ?', [id])
           ..sort(compareEvents),
   );
+
+  void _putRecords(Iterable<TimeRecord> records) {
+    for (final record in records) {
+      _putRecord.execute(_recordRow(record));
+    }
+  }
 
   List<LogEvent> _events(String sql, [List<Object?> parameters = const []]) => [
     for (final row in _db.select(sql, parameters))
@@ -291,6 +341,7 @@ class SqliteStorage implements Storage {
     _mergeEvent.close();
     _setPushed.close();
     _putItem.close();
+    _putRecord.close();
     _db.close();
   }
 
@@ -359,6 +410,38 @@ class SqliteStorage implements Storage {
       ..note = row['note'] as String
       ..updatedAt = time('updated_at')!
       ..completedAt = time('completed_at')
+      ..deletedAt = time('deleted_at');
+  }
+
+  static List<Object?> _recordRow(TimeRecord record) => [
+    record.id,
+    _time(record.start),
+    _time(record.end),
+    jsonEncode([for (final pause in record.pauses) pause.toJson()]),
+    jsonEncode([for (final mark in record.marks) mark.toJson()]),
+    jsonEncode(record.taskIds),
+    record.note,
+    _time(record.createdAt),
+    _time(record.updatedAt),
+    _time(record.deletedAt),
+  ];
+
+  static TimeRecord _record(Row row) {
+    DateTime? time(String column) => parseInstant(row[column]);
+    List<Object?> list(String column) =>
+        jsonDecode(row[column] as String) as List<Object?>;
+
+    return TimeRecord(
+        id: row['id'] as String,
+        createdAt: time('created_at')!,
+        start: time('started_at')!,
+        end: time('ended_at'),
+      )
+      ..pauses = [...list('pauses').map(Pause.fromJson).nonNulls]
+      ..marks = [...list('marks').map(Mark.fromJson).nonNulls]
+      ..taskIds = [...list('tasks').whereType<String>()]
+      ..note = row['note'] as String
+      ..updatedAt = time('updated_at')!
       ..deletedAt = time('deleted_at');
   }
 

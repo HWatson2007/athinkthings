@@ -322,7 +322,7 @@ void main() {
 
       final check = sqlite3.open(path);
       addTearDown(check.close);
-      expect(check.userVersion, 3);
+      expect(check.userVersion, 4);
     });
   });
 }

@@ -248,10 +248,30 @@ void main() {
     await tester.pumpAndSettle();
     expect(store.noteVersions(task('Weekly report').id), hasLength(2));
 
+    // The history is below the fold; the list builds it once scrolled to.
+    await tester.drag(
+      find.descendant(
+        of: find.byType(DetailPanel),
+        matching: find.byType(ListView),
+      ),
+      const Offset(0, -600),
+    );
+    await tester.pumpAndSettle();
     await tester.ensureVisible(find.text('View diff').last);
+    await tester.pumpAndSettle();
     await tester.tap(find.text('View diff').last);
     await tester.pumpAndSettle();
+    // The opened diff pushes its button below the fold.
+    await tester.drag(
+      find.descendant(
+        of: find.byType(DetailPanel),
+        matching: find.byType(ListView),
+      ),
+      const Offset(0, -300),
+    );
+    await tester.pumpAndSettle();
     await tester.ensureVisible(find.text('Restore version 1'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Restore version 1'));
     await tester.pumpAndSettle();
 
