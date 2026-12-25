@@ -36,6 +36,7 @@ class Store extends ChangeNotifier {
     _theme =
         ThemeSetting.values.asNameMap()[snapshot.settings[SettingKey.theme]] ??
         ThemeSetting.system;
+    _showDone = snapshot.settings[SettingKey.hideDone] != 'true';
   }
 
   final Storage _storage;
@@ -60,6 +61,7 @@ class Store extends ChangeNotifier {
   DateTime? _lastEventAt;
   String? _zoneSetting;
   ThemeSetting _theme = ThemeSetting.system;
+  bool _showDone = true;
   String? _error;
 
   /// Describes the most recent failed write.
@@ -76,6 +78,9 @@ class Store extends ChangeNotifier {
   String? get zoneSetting => _zoneSetting;
 
   ThemeSetting get theme => _theme;
+
+  /// Whether the Directory lists completed tasks.
+  bool get showDone => _showDone;
 
   /// Notes that the operating system now uses the zone [name], as when a phone
   /// travels. It only matters while no zone has been chosen by hand.
@@ -321,6 +326,17 @@ class Store extends ChangeNotifier {
       return false;
     }
     _theme = theme;
+    notifyListeners();
+    return true;
+  }
+
+  bool setShowDone(bool show) {
+    if (_showDone == show) return true;
+    final value = show ? null : 'true';
+    if (!_write(() => _storage.saveSetting(SettingKey.hideDone, value))) {
+      return false;
+    }
+    _showDone = show;
     notifyListeners();
     return true;
   }

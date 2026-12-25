@@ -776,6 +776,7 @@ Future<String?> showGlassMenu(
   Offset at,
   List<MenuEntry> entries, {
   bool above = false,
+  bool centred = false,
 }) => showGeneralDialog<String>(
   context: context,
   barrierDismissible: true,
@@ -784,48 +785,51 @@ Future<String?> showGlassMenu(
   transitionDuration: Duration.zero,
   pageBuilder: (context, _, _) {
     final p = context.palette;
+    final list = Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (final entry in entries)
+          Hoverable(
+            onTap: () => Navigator.pop(context, entry.value),
+            builder: (context, hovered) {
+              final color = entry.danger ? p.danger : p.ink;
+              return Glass(
+                color: hovered
+                    ? p.glassHover
+                    : p.glassHover.withValues(alpha: 0),
+                height: 44,
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: Row(
+                  children: [
+                    Icon(entry.icon, size: 19, color: color),
+                    const SizedBox(width: 12),
+                    Text(
+                      entry.label,
+                      style: sans(FontSize.label, color: color),
+                    ),
+                  ],
+                ),
+              );
+            },
+          ),
+      ],
+    );
     return CustomSingleChildLayout(
-      delegate: _MenuLayout(at, above: above),
+      delegate: _MenuLayout(at, above: above, centred: centred),
       child: Glass(
         shape: squircle(30),
         color: p.float,
         shadow: p.shadow,
         liquid: true,
         lift: kGlassModalLift,
-        width: 250,
+        width: centred ? null : 250,
         padding: const EdgeInsets.all(8),
         child: Material(
           type: MaterialType.transparency,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              for (final entry in entries)
-                Hoverable(
-                  onTap: () => Navigator.pop(context, entry.value),
-                  builder: (context, hovered) {
-                    final color = entry.danger ? p.danger : p.ink;
-                    return Glass(
-                      color: hovered
-                          ? p.glassHover
-                          : p.glassHover.withValues(alpha: 0),
-                      height: 44,
-                      padding: const EdgeInsets.symmetric(horizontal: 16),
-                      child: Row(
-                        children: [
-                          Icon(entry.icon, size: 19, color: color),
-                          const SizedBox(width: 12),
-                          Text(
-                            entry.label,
-                            style: sans(FontSize.label, color: color),
-                          ),
-                        ],
-                      ),
-                    );
-                  },
-                ),
-            ],
-          ),
+          // In the middle of the screen, unequal room at the two ends of the
+          // entries would show, so it is only as wide as they are.
+          child: centred ? IntrinsicWidth(child: list) : list,
         ),
       ),
     );
@@ -834,10 +838,13 @@ Future<String?> showGlassMenu(
 
 /// Puts a menu at the anchor, moved as needed to stay inside the window.
 class _MenuLayout extends SingleChildLayoutDelegate {
-  _MenuLayout(this.anchor, {this.above = false});
+  _MenuLayout(this.anchor, {this.above = false, this.centred = false});
 
   final Offset anchor;
   final bool above;
+
+  /// Whether it is in the middle of the width, wherever the anchor is.
+  final bool centred;
 
   @override
   BoxConstraints getConstraintsForChild(BoxConstraints constraints) =>
@@ -845,7 +852,9 @@ class _MenuLayout extends SingleChildLayoutDelegate {
 
   @override
   Offset getPositionForChild(Size size, Size childSize) => Offset(
-    max(8, min(anchor.dx, size.width - childSize.width - 8)),
+    centred
+        ? (size.width - childSize.width) / 2
+        : max(8, min(anchor.dx, size.width - childSize.width - 8)),
     max(
       8,
       min(
@@ -857,7 +866,7 @@ class _MenuLayout extends SingleChildLayoutDelegate {
 
   @override
   bool shouldRelayout(_MenuLayout old) =>
-      old.anchor != anchor || old.above != above;
+      old.anchor != anchor || old.above != above || old.centred != centred;
 }
 
 /// A short-lived message at the bottom, optionally with Undo.
@@ -928,6 +937,7 @@ class PhonePage extends StatefulWidget {
     required this.subtitle,
     required this.children,
     this.frostedTop = false,
+    this.action,
   });
 
   final String title;
@@ -939,12 +949,19 @@ class PhonePage extends StatefulWidget {
   /// there is liquid glass.
   final bool frostedTop;
 
+  /// A button that stays at the top: beside the large title, and then to the
+  /// right of the small one.
+  final Widget? action;
+
   @override
   State<PhonePage> createState() => _PhonePageState();
 }
 
 class _PhonePageState extends State<PhonePage> {
   final _scroll = ScrollController();
+
+  /// At either end of the small title.
+  static const _smallPadding = 20.0;
 
   @override
   void dispose() {
@@ -958,6 +975,34 @@ class _PhonePageState extends State<PhonePage> {
     // The system's bar at the top, where the page reaches under it.
     final top = MediaQuery.paddingOf(context).top;
     final frosted = widget.frostedTop && liquidGlass;
+    final action = widget.action;
+    double offset() => _scroll.hasClients ? _scroll.offset : 0.0;
+    // How much of the small title there is yet.
+    double small() => ((offset() - 50) / 40).clamp(0.0, 1.0);
+    final smallStyle = sans(
+      FontSize.label,
+      color: p.ink,
+      weight: FontWeight.w600,
+    );
+    // How wide the small title's glass is, for the button to rest against it.
+    // The two are centred as one, so the title stands [aside] by the button's
+    // width and the space between them.
+    var smallWidth = 0.0;
+    final aside = action == null
+        ? 0.0
+        : (GlassIconButton.size + GlassIconButton.extent) / 2;
+    if (action != null) {
+      final painter = TextPainter(
+        text: TextSpan(
+          text: widget.title,
+          style: DefaultTextStyle.of(context).style.merge(smallStyle),
+        ),
+        textDirection: Directionality.of(context),
+        textScaler: MediaQuery.textScalerOf(context),
+      )..layout();
+      smallWidth = painter.width + 2 * _smallPadding;
+      painter.dispose();
+    }
     return Stack(
       children: [
         ListView(
@@ -965,7 +1010,12 @@ class _PhonePageState extends State<PhonePage> {
           padding: EdgeInsets.fromLTRB(10, top, 10, 12 + barClearance(context)),
           children: [
             Padding(
-              padding: const EdgeInsets.fromLTRB(10, 22, 10, 14),
+              padding: EdgeInsets.fromLTRB(
+                10,
+                22,
+                action == null ? 10 : GlassIconButton.extent + 4,
+                14,
+              ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -996,29 +1046,24 @@ class _PhonePageState extends State<PhonePage> {
             child: AnimatedBuilder(
               animation: _scroll,
               builder: (context, _) {
-                final offset = _scroll.hasClients ? _scroll.offset : 0.0;
-                final shown = ((offset - 50) / 40).clamp(0.0, 1.0);
-                final frost = frosted ? (offset / 32).clamp(0.0, 1.0) : 0.0;
+                final shown = small();
+                final frost = frosted ? (offset() / 32).clamp(0.0, 1.0) : 0.0;
                 if (shown == 0 && frost == 0) return const SizedBox.shrink();
                 final title = Padding(
-                  padding: EdgeInsets.only(top: top + 6),
+                  padding: EdgeInsets.only(top: top + 6, right: aside),
                   child: Center(
                     child: Opacity(
                       opacity: shown,
                       child: Glass(
                         color: p.float,
                         liquid: true,
+                        height: GlassIconButton.size,
                         padding: const EdgeInsets.symmetric(
-                          horizontal: 20,
-                          vertical: 8,
+                          horizontal: _smallPadding,
                         ),
-                        child: Text(
-                          widget.title,
-                          style: sans(
-                            FontSize.label,
-                            color: p.ink,
-                            weight: FontWeight.w600,
-                          ),
+                        child: Center(
+                          widthFactor: 1,
+                          child: Text(widget.title, style: smallStyle),
                         ),
                       ),
                     ),
@@ -1031,7 +1076,85 @@ class _PhonePageState extends State<PhonePage> {
             ),
           ),
         ),
+        if (action != null)
+          AnimatedBuilder(
+            animation: _scroll,
+            child: action,
+            builder: (context, child) => Positioned(
+              // Level with the large title, it goes up with it as far as the
+              // small one's place.
+              top: top + max(2.0, 16 - offset()),
+              left: 0,
+              right: 0,
+              child: Row(
+                children: [
+                  const Spacer(),
+                  SizedBox(width: max(0, smallWidth - aside)),
+                  Expanded(
+                    child: Padding(
+                      padding: const EdgeInsets.only(right: 12),
+                      child: Align(
+                        // At the edge of the screen until the small title
+                        // comes, then drawn in beside it.
+                        alignment: Alignment(1 - 2 * small(), 0),
+                        child: child,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
       ],
+    );
+  }
+}
+
+/// A round button of glass that lies over a page.
+class GlassIconButton extends StatelessWidget {
+  const GlassIconButton({
+    super.key,
+    required this.icon,
+    required this.tooltip,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String tooltip;
+  final VoidCallback onTap;
+
+  /// The width of the glass, and of what can be touched around it.
+  static const size = 40.0;
+  static const extent = size + 8;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    return Tooltip(
+      message: tooltip,
+      child: Semantics(
+        button: true,
+        label: tooltip,
+        child: Hoverable(
+          onTap: onTap,
+          focusShape: const CircleBorder(),
+          builder: (context, hovered) => SizedBox.square(
+            dimension: extent,
+            child: Center(
+              child: Glass(
+                shape: const CircleBorder(),
+                color: p.float,
+                shadow: p.shadow,
+                liquid: true,
+                lift: 1,
+                width: size,
+                height: size,
+                child: Icon(icon, size: 22, color: p.ink),
+              ),
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

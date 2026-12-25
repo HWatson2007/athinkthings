@@ -94,7 +94,9 @@ and press Enter to add. Start with a time (such as `9:30 Standup`) to make a tim
 all-day entry sinks to the bottom of its section; the timeline stays in order of time.
 
 **Directory** is a hierarchy of folders inside folders. Right-click or hover to create, rename, move
-and delete, or drag items around. In each folder the done tasks sink to the bottom.
+and delete, or drag items around. In each folder the done tasks sink to the bottom. The **⋯**
+button (by the title, staying at the top of a phone's screen) can leave completed tasks out
+altogether.
 
 **Details**: select a task to change its title, date, time and folder, write a note, and read the
 full history of operations on it.
@@ -208,7 +210,8 @@ items and time records, so a device can be offline for as long as it likes.
   timer's buttons working the one started later, until one of them is paused, finished or chosen.
 - A move that would put a folder inside itself, because of a move made on another device, is
   skipped on every device.
-- The theme and time zone are not synced; each device keeps its own.
+- The theme, time zone and whether the Directory lists completed tasks are not synced; each device
+  keeps its own.
 
 **Setting up the server.** It is a Cloudflare Worker with a D1 database, which fits the free
 plan. You need a Cloudflare account, Node.js and [pnpm](https://pnpm.io/installation).

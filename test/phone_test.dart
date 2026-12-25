@@ -441,6 +441,71 @@ void main() {
     expect(tester.getRect(find.byType(DetailPanel)).bottom, phone.height - 48);
   });
 
+  phoneTest('the Directory has a button for its options, always at the top', (
+    tester,
+  ) async {
+    for (var i = 0; i < 30; i++) {
+      store.create(ItemKind.task, 'Task $i');
+    }
+    store.setDone(store.children(null).first.id, true);
+    await pumpApp(tester, store, size: phone);
+    await tester.tap(inBar('Directory'));
+    await tester.pumpAndSettle();
+    final button = find.byTooltip('Directory options');
+
+    // Before anything is scrolled it is at the right edge.
+    expect(tester.getRect(button).right, phone.width - 12);
+    expect(tester.getRect(button).bottom, lessThan(80));
+
+    // Scrolled, it stays, to the right of the small title and level with it.
+    await tester.drag(find.text('Task 5'), const Offset(0, -300));
+    await tester.pumpAndSettle();
+    final small = tester.getRect(
+      find
+          .ancestor(of: find.text('Directory'), matching: find.byType(Glass))
+          .first,
+    );
+    final beside = tester.getRect(button);
+    expect(beside.left - small.right, moreOrLessEquals(0, epsilon: 2));
+    expect(beside.center.dy, moreOrLessEquals(small.center.dy, epsilon: 1));
+    // The two are centred as one; the glass of the button is narrower than what
+    // can be touched by 4 on each side. So is the menu.
+    expect(
+      (small.left + beside.right - 4) / 2,
+      moreOrLessEquals(phone.width / 2, epsilon: 1),
+    );
+
+    await tester.tap(button);
+    await tester.pumpAndSettle();
+    expect(
+      tester.getCenter(find.text('Hide completed tasks')).dx,
+      moreOrLessEquals(phone.width / 2, epsilon: 20),
+    );
+    final entry = find.ancestor(
+      of: find.text('Hide completed tasks'),
+      matching: find.byType(Glass),
+    );
+    expect(tester.getCenter(entry.first).dx, phone.width / 2);
+    // With as much room before the icon as after the words.
+    final row = tester.getRect(entry.first);
+    final icon = find.byIcon(Icons.visibility_off_outlined);
+    expect(
+      tester.getRect(icon).left - row.left,
+      moreOrLessEquals(
+        row.right - tester.getRect(find.text('Hide completed tasks')).right,
+        epsilon: 1,
+      ),
+    );
+    await tester.tap(find.text('Hide completed tasks'));
+    await tester.pumpAndSettle();
+    expect(store.showDone, isFalse);
+    await tester.drag(find.byType(ListView), const Offset(0, 3000));
+    await tester.pumpAndSettle();
+    expect(find.text('Task 0'), findsNothing);
+    expect(find.text('Task 1'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   phoneTest('the title scrolls away and the list gets the screen', (
     tester,
   ) async {

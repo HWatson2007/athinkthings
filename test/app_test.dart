@@ -87,6 +87,51 @@ void main() {
     expect(find.textContaining('Done today 11:00'), findsOneWidget);
   });
 
+  appTest('completed tasks can be left out of the Directory', (tester) async {
+    final done = store.create(ItemKind.task, 'Old')!;
+    store.setDone(done.id, true);
+    store.create(ItemKind.task, 'New');
+    await pumpApp(tester, store);
+    await shortcut(tester, LogicalKeyboardKey.digit2);
+    final options = find.byTooltip('Directory options');
+
+    Future<void> choose(String entry) async {
+      await tester.tap(options);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(entry));
+      await tester.pumpAndSettle();
+    }
+
+    expect(find.text('Old'), findsOneWidget);
+    await choose('Hide completed tasks');
+    expect(find.text('Old'), findsNothing);
+    expect(find.text('New'), findsOneWidget);
+    // It is remembered.
+    expect(makeStore(storage, clock).showDone, isFalse);
+
+    // Checking one off takes it off the list, with a way back.
+    await tester.tap(find.byType(CheckDot));
+    await tester.pumpAndSettle();
+    expect(find.text('New'), findsNothing);
+    expect(find.text('Everything here is done'), findsOneWidget);
+    await tester.tap(find.text('Undo'));
+    await tester.pumpAndSettle();
+    expect(find.text('New'), findsOneWidget);
+
+    // A new task is still typed below the others.
+    await tester.tap(find.text('Task'));
+    await tester.pumpAndSettle();
+    await submit(tester, newItem, 'Typed');
+    expect(
+      tester.getTopLeft(newItem).dy,
+      greaterThan(tester.getTopLeft(find.text('Typed')).dy),
+    );
+
+    await choose('Show completed tasks');
+    expect(find.text('Old'), findsOneWidget);
+    expect(makeStore(storage, clock).showDone, isTrue);
+  });
+
   appTest('a done task sinks, and new ones are typed above it', (tester) async {
     store.create(ItemKind.task, 'Alpha', schedule: AllDay(today));
     store.create(ItemKind.task, 'Beta', schedule: AllDay(today));

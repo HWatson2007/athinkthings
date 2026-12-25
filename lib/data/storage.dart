@@ -16,6 +16,9 @@ abstract final class SettingKey {
   static const timezone = 'timezone';
   static const theme = 'theme';
 
+  /// 'true' where the Directory leaves out completed tasks.
+  static const hideDone = 'directory.hideDone';
+
   /// Where this device syncs to; missing means it does not.
   static const syncUrl = 'sync.url';
   static const syncToken = 'sync.token';

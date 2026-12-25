@@ -13,6 +13,33 @@ import 'widgets.dart';
 double _indent(BuildContext context) => isCompact(context) ? 20 : 28;
 const _rowHeight = 50.0;
 
+/// The menu of what can be chosen about the Directory as a whole, below
+/// [button].
+Future<void> _options(BuildContext button) async {
+  final scope = AppScope.of(button);
+  final store = scope.store;
+  final box = button.findRenderObject()! as RenderBox;
+  final showDone = store.showDone;
+  final corner = box.localToGlobal(Offset(0, box.size.height));
+  // Away from the edge of a phone, the button stands beside the small title in
+  // the middle of the screen, and its menu goes there too.
+  final centred =
+      isCompact(button) &&
+      corner.dx + box.size.width < MediaQuery.sizeOf(button).width - 20;
+  final choice = await showGlassMenu(button, corner, centred: centred, [
+    (
+      value: 'done',
+      icon: showDone
+          ? Icons.visibility_off_outlined
+          : Icons.visibility_outlined,
+      label: showDone ? 'Hide completed tasks' : 'Show completed tasks',
+      danger: false,
+    ),
+  ]);
+  // A completed task may be the one being renamed.
+  if (choice == 'done' && scope.ui.drafts.flush()) store.setShowDone(!showDone);
+}
+
 /// The folder-like hierarchy.
 class DirectoryView extends StatelessWidget {
   const DirectoryView({super.key});
@@ -26,6 +53,7 @@ class DirectoryView extends StatelessWidget {
     final visible = store.visibleItems.toList();
     final folders = visible.where((i) => i.isFolder).length;
     final open = visible.where((i) => !i.isFolder && !i.isDone).length;
+    final showDone = store.showDone;
     final margin = isCompact(context) ? 16.0 : 28.0;
 
     final rows = <Widget>[];
@@ -45,6 +73,7 @@ class DirectoryView extends StatelessWidget {
           rows.add(input);
           input = null;
         }
+        if (item.isDone && !showDone) continue;
         rows.add(_TreeRow(key: ValueKey(item.id), item: item, depth: depth));
         if (item.isFolder && !ui.collapsed.contains(item.id)) {
           walk(item.id, depth + 1);
@@ -54,23 +83,39 @@ class DirectoryView extends StatelessWidget {
     }
 
     walk(null, 0);
+    // Nothing to list, though there are tasks: they are all done and left out.
+    final allHidden = rows.isEmpty && visible.isNotEmpty;
+    const hidden = EmptyState(
+      icon: Icons.task_alt_rounded,
+      title: 'Everything here is done',
+      hint: 'Completed tasks are hidden',
+    );
 
     // The whole page scrolls, and folders and tasks are made from the bar.
     if (isCompact(context)) {
       return PhonePage(
         title: 'Directory',
         frostedTop: true,
+        action: Builder(
+          builder: (button) => GlassIconButton(
+            icon: Icons.more_horiz_rounded,
+            tooltip: 'Directory options',
+            onTap: () => _options(button),
+          ),
+        ),
         subtitle:
             '${plural(folders, 'folder')}  ·  ${plural(open, 'open task')}',
         children: [
           if (rows.isEmpty)
-            const SizedBox(
+            SizedBox(
               height: 360,
-              child: EmptyState(
-                icon: Icons.folder_open_rounded,
-                title: 'The directory is empty',
-                hint: 'Touch Directory below to add a task or a folder',
-              ),
+              child: allHidden
+                  ? hidden
+                  : const EmptyState(
+                      icon: Icons.folder_open_rounded,
+                      title: 'The directory is empty',
+                      hint: 'Touch Directory below to add a task or a folder',
+                    ),
             )
           else
             Glass(
@@ -136,6 +181,16 @@ class DirectoryView extends StatelessWidget {
                         height: 48,
                         onTap: () => ui.startAdding(ItemKind.task),
                       ),
+                      const SizedBox(width: 10),
+                      Builder(
+                        builder: (button) => IconAction(
+                          icon: Icons.more_horiz_rounded,
+                          tooltip: 'Directory options',
+                          size: 48,
+                          filled: true,
+                          onTap: () => _options(button),
+                        ),
+                      ),
                     ],
                   ),
                 ],
@@ -148,12 +203,15 @@ class DirectoryView extends StatelessWidget {
                 builder: (context, active) => Padding(
                   padding: EdgeInsets.fromLTRB(margin, 0, margin, 24),
                   child: rows.isEmpty
-                      ? const EmptyState(
-                          icon: Icons.folder_open_rounded,
-                          title: 'The directory is empty',
-                          hint:
-                              'Create a folder to organise, or just add a task',
-                        )
+                      ? allHidden
+                            ? hidden
+                            : const EmptyState(
+                                icon: Icons.folder_open_rounded,
+                                title: 'The directory is empty',
+                                hint:
+                                    'Create a folder to organise, or just '
+                                    'add a task',
+                              )
                       : Align(
                           alignment: Alignment.topCenter,
                           child: Glass(
@@ -283,7 +341,18 @@ class _TreeRow extends StatelessWidget {
                     child: CheckDot(
                       size: 24,
                       done: item.isDone,
-                      onTap: () => store.setDone(item.id, !item.isDone),
+                      onTap: () {
+                        final done = !item.isDone;
+                        if (!store.setDone(item.id, done)) return;
+                        // Its row is leaving, so say so and offer it back.
+                        if (done && !store.showDone) {
+                          showToast(
+                            context,
+                            'Completed “${item.title}”',
+                            onUndo: () => store.setDone(item.id, false),
+                          );
+                        }
+                      },
                     ),
                   ),
           ),
