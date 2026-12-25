@@ -3,6 +3,7 @@
 library;
 
 import 'dart:async';
+import 'dart:math';
 
 import 'package:material_ui/material_ui.dart';
 
@@ -130,8 +131,7 @@ class RoundButton extends StatelessWidget {
   final IconData icon;
   final String tooltip;
 
-  /// Null where there is nothing to do, as flagging a paused record.
-  final VoidCallback? onTap;
+  final VoidCallback onTap;
 
   /// Whether it is the thing most likely wanted.
   final bool primary;
@@ -144,12 +144,9 @@ class RoundButton extends StatelessWidget {
       message: tooltip,
       child: Semantics(
         button: true,
-        enabled: onTap != null,
         label: tooltip,
         child: Hoverable(
-          // A dead button still takes its touches, or they would open the card
-          // it sits on.
-          onTap: onTap ?? () {},
+          onTap: onTap,
           focusShape: const CircleBorder(),
           builder: (context, hovered) => Glass(
             shape: const CircleBorder(),
@@ -157,15 +154,11 @@ class RoundButton extends StatelessWidget {
             height: size,
             color: primary
                 ? (hovered ? p.accent.withValues(alpha: 0.86) : p.accent)
-                : (hovered && onTap != null ? p.glassHover : p.toggle),
+                : (hovered ? p.glassHover : p.toggle),
             child: Icon(
               icon,
               size: size * 0.55,
-              color: primary
-                  ? p.onAccent
-                  : onTap == null
-                  ? p.inkFaint.withValues(alpha: 0.6)
-                  : p.ink,
+              color: primary ? p.onAccent : p.ink,
             ),
           ),
         ),
@@ -174,8 +167,10 @@ class RoundButton extends StatelessWidget {
   }
 }
 
-/// Pause or go on, and flag this moment.
+/// Pause or go on; then flag this moment, or, on a paused record, which cannot
+/// be flagged, start another one.
 List<Widget> _controls(BuildContext context, TimeRecord record, double gap) {
+  final store = AppScope.of(context).store;
   final paused = record.isPaused;
   return [
     RoundButton(
@@ -184,16 +179,28 @@ List<Widget> _controls(BuildContext context, TimeRecord record, double gap) {
       onTap: () => togglePause(context, record),
     ),
     SizedBox(width: gap),
-    RoundButton(
-      icon: Icons.flag_outlined,
-      tooltip: 'Flag this moment',
-      onTap: paused ? null : () => flagMoment(context, record),
-    ),
+    paused
+        ? RoundButton(
+            icon: Icons.add_rounded,
+            tooltip: 'Start another timer',
+            onTap: () => store.startTimer(),
+          )
+        : RoundButton(
+            icon: Icons.flag_outlined,
+            tooltip: 'Flag this moment',
+            onTap: () => flagMoment(context, record),
+          ),
   ];
 }
 
-/// The running time over a word about it.
-Widget _reading(BuildContext context, Store store, TimeRecord record) {
+/// The running time over a word about it, with the number of records that wait
+/// [unlisted] beside it.
+Widget _reading(
+  BuildContext context,
+  Store store,
+  TimeRecord record, {
+  int unlisted = 0,
+}) {
   final p = context.palette;
   return Column(
     mainAxisSize: MainAxisSize.min,
@@ -201,16 +208,26 @@ Widget _reading(BuildContext context, Store store, TimeRecord record) {
     children: [
       FittedBox(
         fit: BoxFit.scaleDown,
-        child: LiveDuration(
-          record: record,
-          format: stopwatch,
-          style: mono(18, color: p.ink, weight: FontWeight.w600),
+        child: Row(
+          children: [
+            LiveDuration(
+              record: record,
+              format: stopwatch,
+              style: mono(18, color: p.ink, weight: FontWeight.w600),
+            ),
+            if (unlisted > 0) ...[
+              const SizedBox(width: 6),
+              Text('+$unlisted', style: sans(13, color: p.inkFaint)),
+            ],
+          ],
         ),
       ),
       Text(
-        record.isPaused
-            ? 'Paused'
-            : recordName(store, record, otherwise: 'Recording'),
+        recordName(
+          store,
+          record,
+          otherwise: record.isPaused ? 'Paused' : 'Recording',
+        ),
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
         style: sans(13, color: record.isPaused ? p.accent : p.inkFaint),
@@ -219,82 +236,206 @@ Widget _reading(BuildContext context, Store store, TimeRecord record) {
   );
 }
 
-/// Starts the timer, or shows and works the running one. Touching it elsewhere
-/// than on a button leads to the records.
-class TimerCard extends StatelessWidget {
-  const TimerCard({super.key, required this.onOpen, this.selected = false});
+/// A record that waits behind the one the controls act on: what it is, how long
+/// it has, and a button to go back to it.
+class _WaitingRow extends StatelessWidget {
+  _WaitingRow({required this.record, required this.onOpen})
+    : super(key: ValueKey(record.id));
 
+  final TimeRecord record;
   final VoidCallback onOpen;
 
-  /// Whether the page it leads to is shown.
-  final bool selected;
-
-  static const height = 64.0;
+  static const height = 40.0;
 
   @override
   Widget build(BuildContext context) {
     final store = AppScope.of(context).store;
     final p = context.palette;
-    final record = store.activeRecord;
-
     return Hoverable(
       onTap: onOpen,
       builder: (context, hovered) => Glass(
+        color: hovered ? p.hover : p.hover.withValues(alpha: 0),
+        height: height,
+        padding: const EdgeInsets.only(left: 4, right: 10),
+        child: Row(
+          children: [
+            // Two devices may have left more than one being measured.
+            RoundButton(
+              icon: record.isPaused
+                  ? Icons.play_arrow_rounded
+                  : Icons.pause_rounded,
+              tooltip: record.isPaused ? 'Switch to this' : 'Pause this',
+              size: 32,
+              onTap: () => togglePause(context, record),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                recordName(
+                  store,
+                  record,
+                  otherwise: 'From ${clockAt(record.start, store.zone)}',
+                ),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: sans(FontSize.caption, color: p.inkSoft),
+              ),
+            ),
+            const SizedBox(width: 8),
+            LiveDuration(
+              record: record,
+              format: span,
+              style: monoSpan(FontSize.caption, color: p.inkSoft),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// The waiting records, as many as [listed], and a way to the rest of them.
+List<Widget> _waitingRows(
+  BuildContext context,
+  List<TimeRecord> waiting, {
+  required int listed,
+  required ValueChanged<TimeRecord?> onOpen,
+}) {
+  final p = context.palette;
+  return [
+    for (final record in waiting.take(listed))
+      _WaitingRow(record: record, onOpen: () => onOpen(record)),
+    if (waiting.length > listed)
+      Hoverable(
+        onTap: () => onOpen(null),
+        builder: (context, hovered) => Glass(
+          color: hovered ? p.hover : p.hover.withValues(alpha: 0),
+          height: _moreHeight,
+          child: Center(
+            child: Text(
+              '${waiting.length - listed} more paused',
+              style: sans(FontSize.caption, color: p.inkFaint),
+            ),
+          ),
+        ),
+      ),
+  ];
+}
+
+const _moreHeight = 28.0;
+
+/// Starts the timer, or shows and works the running one, with the paused ones
+/// under it. Touching it elsewhere than on a button leads to the records.
+class TimerCard extends StatelessWidget {
+  const TimerCard({
+    super.key,
+    required this.onOpen,
+    this.selected = false,
+    this.listed = 2,
+  });
+
+  /// Leads to a record, or, given null, to the records.
+  final ValueChanged<TimeRecord?> onOpen;
+
+  /// Whether the page it leads to is shown.
+  final bool selected;
+
+  /// The most waiting records shown; with none, only their number is.
+  final int listed;
+
+  static const _main = 64.0;
+  static const _foot = 6.0;
+
+  /// The height of the card when [waiting] records are behind the current one.
+  static double heightFor(int waiting, {int listed = 2}) =>
+      waiting <= 0 || listed == 0
+      ? _main
+      : _main +
+            min(waiting, listed) * _WaitingRow.height +
+            (waiting > listed ? _moreHeight : 0) +
+            _foot;
+
+  @override
+  Widget build(BuildContext context) {
+    final store = AppScope.of(context).store;
+    final p = context.palette;
+    final records = store.runningRecords;
+    final record = records.firstOrNull;
+    final waiting = records.skip(1).toList();
+    final shown = listed == 0 ? const <TimeRecord>[] : waiting;
+
+    final row = Row(
+      children: record == null
+          ? [
+              RoundButton(
+                icon: Icons.play_arrow_rounded,
+                tooltip: 'Start the timer',
+                primary: true,
+                size: 48,
+                onTap: () => store.startTimer(),
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      clockAt(store.now, store.zone),
+                      style: mono(20, color: p.ink, weight: FontWeight.w600),
+                    ),
+                    Text(
+                      'Time records',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: sans(13, color: p.inkFaint),
+                    ),
+                  ],
+                ),
+              ),
+              Icon(Icons.chevron_right_rounded, color: p.inkFaint),
+              const SizedBox(width: 4),
+            ]
+          : [
+              ..._controls(context, record, 4),
+              const SizedBox(width: 10),
+              Expanded(
+                child: _reading(
+                  context,
+                  store,
+                  record,
+                  unlisted: waiting.length - shown.length,
+                ),
+              ),
+              const SizedBox(width: 4),
+              RoundButton(
+                icon: Icons.check_rounded,
+                tooltip: 'Finish',
+                primary: true,
+                onTap: () => finishRecording(context, record),
+              ),
+            ],
+    );
+
+    return Hoverable(
+      onTap: () => onOpen(record),
+      builder: (context, hovered) => Glass(
+        shape: shown.isEmpty ? capsule : squircle(32),
         color: selected
             ? Color.alphaBlend(p.accentSoft, p.glass)
             : hovered
             ? p.glassHover
             : p.glass,
-        height: height,
-        padding: const EdgeInsets.symmetric(horizontal: 8),
-        child: Row(
-          children: record == null
-              ? [
-                  RoundButton(
-                    icon: Icons.play_arrow_rounded,
-                    tooltip: 'Start the timer',
-                    primary: true,
-                    size: 48,
-                    onTap: () => store.startTimer(),
-                  ),
-                  const SizedBox(width: 14),
-                  Expanded(
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          clockAt(store.now, store.zone),
-                          style: mono(
-                            20,
-                            color: p.ink,
-                            weight: FontWeight.w600,
-                          ),
-                        ),
-                        Text(
-                          'Time records',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: sans(13, color: p.inkFaint),
-                        ),
-                      ],
-                    ),
-                  ),
-                  Icon(Icons.chevron_right_rounded, color: p.inkFaint),
-                  const SizedBox(width: 4),
-                ]
-              : [
-                  ..._controls(context, record, 4),
-                  const SizedBox(width: 10),
-                  Expanded(child: _reading(context, store, record)),
-                  const SizedBox(width: 4),
-                  RoundButton(
-                    icon: Icons.check_rounded,
-                    tooltip: 'Finish',
-                    primary: true,
-                    onTap: () => finishRecording(context, record),
-                  ),
-                ],
+        // The height comes from the rows: given one of its own, the card would
+        // grow into it gradually, too small for them until it got there.
+        padding: EdgeInsets.fromLTRB(8, 0, 8, shown.isEmpty ? 0 : _foot),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            SizedBox(height: _main, child: row),
+            ..._waitingRows(context, shown, listed: listed, onOpen: onOpen),
+          ],
         ),
       ),
     );
@@ -316,9 +457,12 @@ class FloatingTimer extends StatefulWidget {
 class _FloatingTimerState extends State<FloatingTimer> {
   bool _open = false;
 
+  /// The most waiting records shown.
+  static const _listed = 3;
+
   Widget _surface({
-    required double height,
     required Widget child,
+    double? height,
     ShapeBorder shape = capsule,
     double? width,
     EdgeInsets? padding,
@@ -351,7 +495,14 @@ class _FloatingTimerState extends State<FloatingTimer> {
     final scope = AppScope.of(context);
     final store = scope.store;
     final p = context.palette;
-    final record = store.activeRecord;
+    final records = store.runningRecords;
+    final record = records.firstOrNull;
+    final waiting = records.skip(1).toList();
+
+    void open(TimeRecord? other) {
+      setState(() => _open = false);
+      other == null ? scope.ui.showTime() : scope.ui.openRecord(other.id);
+    }
 
     final Widget shown;
     if (record == null) {
@@ -394,12 +545,19 @@ class _FloatingTimerState extends State<FloatingTimer> {
                   weight: FontWeight.w600,
                 ),
               ),
+              if (waiting.isNotEmpty) ...[
+                const SizedBox(width: 10),
+                Text(
+                  '+${waiting.length}',
+                  style: sans(FontSize.caption, color: p.inkFaint),
+                ),
+              ],
             ],
           ),
         ),
       );
     } else {
-      shown = _surface(
+      final controls = _surface(
         height: 64,
         width: 272,
         padding: const EdgeInsets.symmetric(horizontal: 8),
@@ -410,10 +568,7 @@ class _FloatingTimerState extends State<FloatingTimer> {
             Expanded(
               child: _button(
                 label: 'Open the time record',
-                onTap: () {
-                  setState(() => _open = false);
-                  scope.ui.openRecord(record.id);
-                },
+                onTap: () => open(record),
                 child: SizedBox(
                   height: 48,
                   child: Align(
@@ -436,6 +591,31 @@ class _FloatingTimerState extends State<FloatingTimer> {
             ),
           ],
         ),
+      );
+      shown = Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.end,
+        children: [
+          if (waiting.isNotEmpty) ...[
+            _surface(
+              shape: squircle(32),
+              width: 272,
+              padding: const EdgeInsets.all(8),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: _waitingRows(
+                  context,
+                  waiting,
+                  listed: _listed,
+                  onOpen: open,
+                ),
+              ),
+            ),
+            const SizedBox(height: 8),
+          ],
+          controls,
+        ],
       );
     }
 

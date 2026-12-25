@@ -36,8 +36,41 @@ class TaskTime extends StatelessWidget {
       Duration.zero,
       (sum, r) => sum + r.active(store.now),
     );
-    final active = store.activeRecord;
-    final timing = active != null && active.taskIds.contains(item.id);
+    final unfinished = store.runningRecords;
+    final active = unfinished.firstOrNull;
+    // The unfinished record of this task, being measured or left paused.
+    final own = unfinished
+        .where((r) => r.taskIds.contains(item.id))
+        .firstOrNull;
+    // Start, or go on with, the task's own time. Whatever else is being
+    // measured is paused.
+    final timer = own == null
+        ? AppButton(
+            label: 'Start timer',
+            icon: Icons.play_arrow_rounded,
+            tone: ButtonTone.primary,
+            onTap: () => store.startTimer(tasks: [item.id]),
+          )
+        : own.isPaused
+        ? AppButton(
+            label: 'Resume',
+            icon: Icons.play_arrow_rounded,
+            tone: ButtonTone.primary,
+            onTap: () => store.resumeTimer(own.id),
+          )
+        : AppButton(
+            label: 'Timing now',
+            icon: Icons.timer_outlined,
+            onTap: () => ui.openRecord(own.id),
+          );
+    // Or count it as part of the record the controls are on.
+    final join = active == null || active.taskIds.contains(item.id)
+        ? null
+        : AppButton(
+            label: 'Add to timer',
+            icon: Icons.add_link_rounded,
+            onTap: () => store.linkTask(active.id, item.id),
+          );
 
     Widget row(TimeRecord record) {
       final date = CivilDate.of(store.zone.toWall(record.start));
@@ -54,7 +87,11 @@ class TaskTime extends StatelessWidget {
                 child: Text(
                   '${shortDate(date, store.today)}  ·  '
                   '${clockAt(record.start, store.zone)}–'
-                  '${end == null ? 'now' : clockAt(end, store.zone)}',
+                  '${end != null
+                      ? clockAt(end, store.zone)
+                      : record.isPaused
+                      ? 'paused'
+                      : 'now'}',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: sans(FontSize.caption, color: p.inkSoft),
@@ -94,33 +131,20 @@ class TaskTime extends StatelessWidget {
                       style: sans(FontSize.label, color: p.ink),
                     ),
                   ),
-                  if (!fixed)
-                    AppButton(
-                      label: timing
-                          ? 'Timing now'
-                          : active == null
-                          ? 'Start timer'
-                          : 'Add to timer',
-                      icon: timing
-                          ? Icons.timer_outlined
-                          : active == null
-                          ? Icons.play_arrow_rounded
-                          : Icons.add_link_rounded,
-                      tone: active == null
-                          ? ButtonTone.primary
-                          : ButtonTone.glass,
-                      onTap: () {
-                        if (timing) {
-                          ui.openRecord(active.id);
-                        } else if (active == null) {
-                          store.startTimer(tasks: [item.id]);
-                        } else {
-                          store.linkTask(active.id, item.id);
-                        }
-                      },
-                    ),
+                  if (!fixed && join == null) timer,
                 ],
               ),
+              // Side by side the two do not fit after the total.
+              if (!fixed && join != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: Wrap(
+                    alignment: WrapAlignment.end,
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [join, timer],
+                  ),
+                ),
               if (records.isNotEmpty) const SizedBox(height: 4),
               for (final record in records.take(_listed)) row(record),
               if (records.length > _listed)

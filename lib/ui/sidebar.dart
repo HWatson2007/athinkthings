@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../data/item.dart';
@@ -65,12 +67,13 @@ class Sidebar extends StatelessWidget {
               onSelect: (date) => go(() => ui.showDate(date)),
               onMonth: ui.showMonth,
             );
-            final timer = TimerCard(
+            final waiting = max(0, store.runningRecords.length - 1);
+            Widget timer([int listed = 2]) => TimerCard(
               selected: onTime,
-              onOpen: () => go(() {
-                final active = store.activeRecord;
-                active == null ? ui.showTime() : ui.openRecord(active.id);
-              }),
+              listed: listed,
+              onOpen: (record) => go(
+                () => record == null ? ui.showTime() : ui.openRecord(record.id),
+              ),
             );
             final top = [
               if (!tight) ...[const _Brand(), const SizedBox(height: 20)],
@@ -126,7 +129,7 @@ class Sidebar extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     ...top,
-                    timer,
+                    timer(),
                     const SizedBox(height: 12),
                     calendar(),
                     const SizedBox(height: 12),
@@ -143,14 +146,20 @@ class Sidebar extends StatelessWidget {
                   child: LayoutBuilder(
                     builder: (context, space) {
                       final gap = tight ? 8.0 : 12.0;
+                      double rest(int listed) =>
+                          space.maxHeight -
+                          TimerCard.heightFor(waiting, listed: listed) -
+                          gap -
+                          MiniCalendar.headerHeight;
+                      // As many of the waiting records as leave the calendar
+                      // whole.
+                      var listed = min(2, waiting);
+                      while (listed > 0 && rest(listed) < 6 * 22) {
+                        listed--;
+                      }
                       // The weeks get shorter where the window does, and only
                       // then does the calendar scroll.
-                      final week =
-                          (space.maxHeight -
-                              TimerCard.height -
-                              gap -
-                              MiniCalendar.headerHeight) /
-                          6;
+                      final week = rest(listed) / 6;
                       return Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
@@ -160,7 +169,7 @@ class Sidebar extends StatelessWidget {
                             ),
                           ),
                           SizedBox(height: gap),
-                          timer,
+                          timer(listed),
                         ],
                       );
                     },

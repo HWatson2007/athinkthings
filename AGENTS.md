@@ -89,8 +89,10 @@ Rules to keep:
 - Deleting is soft; history is never removed.
 - Instants are UTC, shown in `store.zone`. A timed task is an instant, an all-day one a date.
   Take the time from `store.now`, not `DateTime.now()`.
-- A running timer is a record with no `end`; durations are worked out from stored instants. After
-  a sync several can be running; the controls act on the latest started (`activeRecord`).
+- An unfinished record has no `end`; durations are worked out from stored instants. One is timed
+  at a time and the others wait paused: `Store` pauses the rest (one `timePause` each) when a timer
+  starts or goes on. After a sync several can still be ticking. `runningRecords` lists all
+  unfinished ones, paused too; the first is what the controls act on (`activeRecord`).
 
 ## Common changes
 

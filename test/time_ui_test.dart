@@ -51,10 +51,9 @@ void main() {
     await tap(tester, find.byTooltip('Flag this moment'));
     await tap(tester, find.byTooltip('Pause'));
     expect(store.record(id)!.isPaused, isTrue);
-    // A paused record cannot be flagged, and the dead button does nothing else.
-    await tap(tester, find.byTooltip('Flag this moment'));
-    expect(store.record(id)!.marks, hasLength(1));
-    expect(find.byType(RecordPanel), findsNothing);
+    // A paused record cannot be flagged; another can be started instead.
+    expect(find.byTooltip('Flag this moment'), findsNothing);
+    expect(find.byTooltip('Start another timer'), findsOneWidget);
 
     clock.now = at(10, 10);
     await tap(tester, find.byTooltip('Resume'));
@@ -65,6 +64,122 @@ void main() {
 
     await tap(tester, find.text('Undo'));
     expect(store.activeRecord!.id, id);
+  });
+
+  appTest('a paused timer waits while another runs, and is switched back to', (
+    tester,
+  ) async {
+    final report = store.create(ItemKind.task, 'Report')!;
+    final first = store.startTimer(tasks: [report.id])!.id;
+    await pumpApp(tester, store);
+
+    clock.now = at(10, 20);
+    await tap(tester, find.byTooltip('Pause'));
+    await tap(tester, find.byTooltip('Start another timer'));
+    final second = store.activeRecord!.id;
+    expect(second, isNot(first));
+    expect(find.text('Report'), findsOneWidget);
+
+    clock.now = at(10, 30);
+    await tap(tester, find.byTooltip('Switch to this'));
+    expect(store.activeRecord!.id, first);
+    expect(store.record(first)!.isPaused, isFalse);
+    expect(store.record(second)!.isPaused, isTrue);
+    expect(
+      store.record(second)!.active(clock.now),
+      const Duration(minutes: 10),
+    );
+
+    // Touching the row, not its button, opens the record.
+    await tap(tester, find.text('From 10:20'));
+    expect(find.byType(RecordPanel), findsOneWidget);
+    expect(store.activeRecord!.id, first);
+  });
+
+  appTest('the card lists two waiting records and counts the rest', (
+    tester,
+  ) async {
+    for (var i = 0; i < 4; i++) {
+      clock.now = at(10, i);
+      store.startTimer();
+    }
+    await pumpApp(tester, store);
+    expect(find.byTooltip('Switch to this'), findsNWidgets(2));
+    await tap(tester, find.text('1 more paused'));
+    expect(find.textContaining(RegExp('^Paused')), findsNWidgets(3));
+  });
+
+  appTest('a small window counts the waiting records beside the time', (
+    tester,
+  ) async {
+    for (var i = 0; i < 3; i++) {
+      clock.now = at(10, i);
+      store.startTimer();
+    }
+    await pumpApp(tester, store, size: const Size(960, 600));
+    expect(find.text('+2'), findsOneWidget);
+    expect(find.byTooltip('Switch to this'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  appTest('a task starts its own timer, pausing the other one', (tester) async {
+    final report = store.create(ItemKind.task, 'Report')!;
+    final other = store.startTimer()!.id;
+    clock.now = at(10, 5);
+    await pumpApp(tester, store);
+    await tap(tester, find.text('Directory').first);
+    await tap(tester, find.text('Report'));
+    Finder inPanel(Finder finder) =>
+        find.descendant(of: find.byType(DetailPanel), matching: finder);
+
+    expect(inPanel(find.text('Add to timer')), findsOneWidget);
+    await tap(tester, inPanel(find.text('Start timer')));
+    final own = store.activeRecord!;
+    expect(own.taskIds, [report.id]);
+    expect(store.record(other)!.isPaused, isTrue);
+    expect(inPanel(find.text('Timing now')), findsOneWidget);
+    expect(inPanel(find.text('Add to timer')), findsNothing);
+
+    store.resumeTimer(other);
+    await tester.pumpAndSettle();
+    await tap(tester, inPanel(find.text('Resume')));
+    expect(store.activeRecord!.id, own.id);
+    expect(store.record(other)!.isPaused, isTrue);
+  });
+
+  appTest('a phone switches timers from its floating button', (tester) async {
+    final first = store.startTimer()!.id;
+    store.pauseTimer(first);
+    clock.now = at(10, 5);
+    await pumpApp(tester, store, size: phone);
+    await tap(tester, find.byType(FloatingTimer));
+    await tap(tester, find.byTooltip('Start another timer'));
+    final second = store.activeRecord!.id;
+
+    await tap(tester, find.byTooltip('Switch to this'));
+    expect(store.activeRecord!.id, first);
+    expect(store.record(second)!.isPaused, isTrue);
+    expect(tester.takeException(), isNull);
+
+    // Folded away, it still says that one waits.
+    await tester.tapAt(const Offset(180, 200));
+    await tester.pumpAndSettle();
+    expect(find.text('+1'), findsOneWidget);
+  }, platform: TargetPlatform.android);
+
+  appTest('a record left paused does not hide the time after it', (
+    tester,
+  ) async {
+    clock.now = at(8);
+    final left = store.startTimer()!.id;
+    clock.now = at(8, 30);
+    store.pauseTimer(left);
+    store.addRecord(at(8, 30), at(9));
+    store.addRecord(at(9, 30), at(9, 45));
+    clock.now = at(10);
+    await pumpApp(tester, store);
+    await tap(tester, find.text('Paused'));
+    expect(find.textContaining('unrecorded'), findsOneWidget);
   });
 
   appTest('a record is corrected on its page, and the change is kept', (

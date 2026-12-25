@@ -11,10 +11,11 @@ extension TimeStore on Store {
   Iterable<TimeRecord> get _kept =>
       _records.values.where((r) => r.deletedAt == null);
 
-  /// The records the timer is on, the latest started first. There can be more
-  /// than one only when devices started them without knowing of each other.
+  /// The records that have not been finished: the one being measured, then the
+  /// paused ones, the last to be left first. More than one can be measured at
+  /// once only when devices started them without knowing of each other.
   List<TimeRecord> get runningRecords =>
-      _kept.where((r) => r.isRunning).toList()..sort(_latestFirst);
+      _kept.where((r) => r.isRunning).toList()..sort(_currentFirst);
 
   /// The record the timer controls act on.
   TimeRecord? get activeRecord => runningRecords.firstOrNull;
@@ -82,10 +83,15 @@ extension TimeStore on Store {
   }
 
   // ───────────────────────── The timer
+  //
+  // One record is measured at a time: whatever starts the timer on a record
+  // pauses it on the others, each pause being an event of its own.
 
   /// Starts measuring now. Returns the new record, or null if it was not saved.
-  TimeRecord? startTimer({Iterable<String> tasks = const []}) =>
-      _create(now, null, tasks);
+  TimeRecord? startTimer({Iterable<String> tasks = const []}) {
+    final at = now;
+    return _pauseAll(at) ? _create(at, null, tasks) : null;
+  }
 
   bool pauseTimer(String id) {
     final record = _records[id];
@@ -94,11 +100,15 @@ extension TimeStore on Store {
     return _track(EventType.timePause, id, {'at': _text(now)});
   }
 
+  /// Goes on with a record, or, if devices left several being measured, keeps
+  /// to this one.
   bool resumeTimer(String id) {
     final record = _records[id];
     if (record == null || !record.isRunning) return false;
+    final at = now;
+    if (!_pauseAll(at, except: id)) return false;
     if (!record.isPaused) return true;
-    return _track(EventType.timeResume, id, {'at': _text(now)});
+    return _track(EventType.timeResume, id, {'at': _text(at)});
   }
 
   bool finishTimer(String id) {
@@ -113,9 +123,10 @@ extension TimeStore on Store {
   bool reopenTimer(String id, {DateTime? pausedFrom}) {
     final record = _records[id];
     if (record == null || record.isRunning) return false;
-    return _track(EventType.timeReopen, id, {
+    final reopened = _track(EventType.timeReopen, id, {
       'pausedFrom': ?pausedFrom == null ? null : _text(pausedFrom),
     });
+    return reopened && _yield(id);
   }
 
   /// Marks this moment on a running record. Returns the id of the mark, or null.
@@ -233,7 +244,7 @@ extension TimeStore on Store {
   bool restoreRecord(String id) {
     final record = _records[id];
     if (record == null || record.deletedAt == null) return false;
-    return _track(EventType.timeRestore, id);
+    return _track(EventType.timeRestore, id) && _yield(id);
   }
 
   // ───────────────────────── Internals
@@ -241,6 +252,41 @@ extension TimeStore on Store {
   static int _latestFirst(TimeRecord a, TimeRecord b) {
     final byStart = b.start.compareTo(a.start);
     return byStart != 0 ? byStart : b.id.compareTo(a.id);
+  }
+
+  static int _currentFirst(TimeRecord a, TimeRecord b) {
+    final pausedA = a.openPause?.from;
+    final pausedB = b.openPause?.from;
+    if (pausedA == null || pausedB == null) {
+      if (pausedA != null) return 1;
+      if (pausedB != null) return -1;
+      return _latestFirst(a, b);
+    }
+    final byPause = pausedB.compareTo(pausedA);
+    return byPause != 0 ? byPause : _latestFirst(a, b);
+  }
+
+  static bool _isMeasured(TimeRecord record) =>
+      record.isRunning && !record.isPaused;
+
+  /// Pauses every record that is being measured but [except]. False if a pause
+  /// was not saved.
+  bool _pauseAll(DateTime at, {String? except}) {
+    for (final record in runningRecords) {
+      if (record.id == except || !_isMeasured(record)) continue;
+      if (!_track(EventType.timePause, record.id, {'at': _text(at)})) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  /// A record that comes back does not take the timer from another: if one is
+  /// being measured, the one that came back waits.
+  bool _yield(String id) {
+    if (!_isMeasured(_records[id]!)) return true;
+    if (!runningRecords.any((r) => r.id != id && _isMeasured(r))) return true;
+    return _track(EventType.timePause, id, {'at': _text(now)});
   }
 
   static String _text(DateTime instant) => instant.toUtc().toIso8601String();

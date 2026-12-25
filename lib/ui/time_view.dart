@@ -68,10 +68,9 @@ class TimeView extends StatelessWidget {
                   header,
                   inset(
                     TimerCard(
-                      onOpen: () {
-                        final active = store.activeRecord;
-                        if (active != null) ui.openRecord(active.id);
-                      },
+                      onOpen: (record) => record == null
+                          ? ui.showTime()
+                          : ui.openRecord(record.id),
                     ),
                   ),
                   ...body,
@@ -122,7 +121,8 @@ class TimeView extends StatelessWidget {
         rows.add(_Gap(record.start.difference(covered)));
       }
       rows.add(_RecordRow(record, date));
-      final end = record.end ?? now;
+      // A record that was left paused covers nothing after that.
+      final end = record.isPaused ? record.openPause!.from : record.end ?? now;
       if (covered == null || end.isAfter(covered)) covered = end;
     }
 
@@ -282,7 +282,12 @@ class _RecordRow extends StatelessWidget {
     final startDate = CivilDate.of(zone.toWall(record.start));
     final endDate = end == null ? null : CivilDate.of(zone.toWall(end));
     final started = clockAt(record.start, zone);
-    final ended = end == null ? 'now' : clockAt(end, zone);
+    // Narrow screens say in the line below that a record is paused.
+    final ended = end != null
+        ? clockAt(end, zone)
+        : record.isPaused && !compact
+        ? 'paused'
+        : 'now';
     final paused = record.paused(store.now);
     final name = recordName(store, record);
     final note = record.note.trim().split('\n').first;

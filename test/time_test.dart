@@ -210,6 +210,78 @@ void main() {
     expect(active(record), const Duration(minutes: 30));
   });
 
+  test('starting another record pauses the one being measured', () {
+    final first = store.startTimer()!;
+    a.at(1, 20);
+    final second = store.startTimer()!;
+    a.at(1, 30);
+
+    expect(now(first).openPause!.from, DateTime.utc(2026, 11, 27, 1, 20));
+    expect(now(second).start, DateTime.utc(2026, 11, 27, 1, 20));
+    expect(active(first), const Duration(minutes: 20));
+    expect(active(second), const Duration(minutes: 10));
+    expect(store.runningRecords.map((r) => r.id), [second.id, first.id]);
+
+    // Going back pauses the second.
+    store.resumeTimer(first.id);
+    expect(now(second).isPaused, isTrue);
+    expect(store.activeRecord!.id, first.id);
+    a.at(1, 45);
+    expect(active(first), const Duration(minutes: 35));
+    expect(active(second), const Duration(minutes: 10));
+  });
+
+  test('with all paused, the controls are on the one left last', () {
+    final first = store.startTimer()!;
+    a.at(1, 10);
+    final second = store.startTimer()!;
+    a.at(1, 20);
+    store.resumeTimer(first.id);
+    a.at(1, 30);
+    store.pauseTimer(first.id);
+
+    expect(store.runningRecords.map((r) => r.id), [first.id, second.id]);
+    store.finishTimer(first.id);
+    // What is left stays paused until it is asked for.
+    expect(store.activeRecord!.id, second.id);
+    expect(store.activeRecord!.isPaused, isTrue);
+  });
+
+  test('a record that comes back does not take the timer', () {
+    final first = store.startTimer()!;
+    a.at(1, 10);
+    store.finishTimer(first.id);
+    final second = store.startTimer()!;
+    a.at(1, 11);
+    store.reopenTimer(first.id);
+
+    expect(now(first).isPaused, isTrue);
+    expect(store.activeRecord!.id, second.id);
+    expect(now(second).isPaused, isFalse);
+
+    store.deleteRecord(second.id);
+    store.resumeTimer(first.id);
+    store.restoreRecord(second.id);
+    expect(now(second).isPaused, isTrue);
+    expect(store.activeRecord!.id, first.id);
+  });
+
+  test('timers started apart are both measured until one is chosen', () {
+    final b = Device(DateTime.utc(2026, 11, 27, 1, 5));
+    final one = a.store.startTimer()!;
+    final two = b.store.startTimer()!;
+    exchange(a, b);
+    expect(a.store.runningRecords.where((r) => !r.isPaused), hasLength(2));
+    expect(a.store.activeRecord!.id, two.id);
+
+    a.at(1, 10);
+    a.store.resumeTimer(one.id);
+    exchange(a, b);
+    expect(describeRecords(a), describeRecords(b));
+    expect(b.store.activeRecord!.id, one.id);
+    expect(b.store.record(two.id)!.isPaused, isTrue);
+  });
+
   test('a deleted record leaves the timeline and can come back', () {
     final record = store.startTimer()!;
     store.deleteRecord(record.id);

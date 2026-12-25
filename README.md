@@ -49,7 +49,8 @@ move, delete, add inside a folder); on a touch screen there is no dragging, so i
 and hiding the keyboard lets the field go.
 
 A round button floats above the bar and starts a [time record](#time-records). While one runs, the
-button shows how long it has been; tap it to pause, flag a moment, finish, or open the record.
+button shows how long it has been; tap it to pause, flag a moment, finish, or open the record, and
+to start another or go back to a paused one.
 
 You need the Android SDK (`flutter doctor` checks it). The first build downloads Gradle and the
 Android NDK, which is large and takes several minutes. To build an APK for current phones (64-bit
@@ -123,9 +124,16 @@ A record is a stretch of time you spent: when it started and ended, the pauses i
 went to (none, one or several), the moments you flagged, and a note.
 
 **The timer** is under the calendar in the sidebar. Press ▶ to start it; while it runs the card has
-pause, flag and finish (✓). Touching the card elsewhere opens the records, or the running one. The timer is worked out from
-the moments you pressed, so it keeps counting while the app is closed. Finishing while paused ends
-the record where the pause began. A paused record cannot be flagged.
+pause, flag and finish (✓). Touching the card elsewhere opens the records, or the running one. The
+timer is worked out from the moments you pressed, so it keeps counting while the app is closed.
+Finishing while paused ends the record where the pause began.
+
+**Several things at once:** one record is timed at a time, and others can wait, paused. On a paused
+record the flag button gives way to **+**, which starts another. The waiting ones are listed under
+the timer, each with ▶ to go back to it, which pauses the one that was running. Where the window is
+too short for the list, a number beside the time says how many wait, and they are on the **Time**
+page. A record stays unfinished, and on the timeline of each day since it started, until you press
+✓ on it.
 
 **Time** (`Ctrl+3`) shows one day as a timeline, with the time recorded that day and that week, the
 total for each task, and the stretches between records that are not accounted for. A record that
@@ -136,8 +144,8 @@ afterwards.
 remove flags, and write a note. Every change is kept in its history, with what it was before, and
 note revisions can be compared and restored as for tasks. A deleted record goes to the trash.
 
-A task's details show the time spent on it, and can start a timer for it or add the task to the
-running one.
+A task's details show the time spent on it, and can start a timer for it, go on with its paused
+one, or add the task to the current record. Starting or going on pauses whatever else was running.
 
 ## Time and time zones
 
@@ -196,8 +204,8 @@ items and time records, so a device can be offline for as long as it likes.
   stays in its history and can be restored.
 - A new operation is stamped later than every operation the device has seen, so a slow clock
   cannot make a change apply before what it was based on.
-- If two devices each start a timer before they sync, both records are kept, and the timer's
-  buttons work the one started later.
+- If two devices each start a timer before they sync, both records are kept and both run, the
+  timer's buttons working the one started later, until one of them is paused, finished or chosen.
 - A move that would put a folder inside itself, because of a move made on another device, is
   skipped on every device.
 - The theme and time zone are not synced; each device keeps its own.
