@@ -116,13 +116,15 @@ class Store extends ChangeNotifier {
     return true;
   }
 
-  /// Contents of a folder (null is the root): folders first, then by creation.
+  /// Contents of a folder (null is the root): folders first, then unfinished
+  /// tasks, then done ones, each group by creation.
   List<Item> children(String? parentId) =>
       (_children[parentId] ?? const <Item>[])
           .where((i) => i.deletedAt == null)
           .toList()
         ..sort((a, b) {
           if (a.isFolder != b.isFolder) return a.isFolder ? -1 : 1;
+          if (a.isDone != b.isDone) return a.isDone ? 1 : -1;
           return a.order.compareTo(b.order);
         });
 
@@ -150,7 +152,8 @@ class Store extends ChangeNotifier {
       _items.values.where((i) => i.deletedAt != null).toList()
         ..sort((a, b) => b.deletedAt!.compareTo(a.deletedAt!));
 
-  /// A day's entries: all-day first, then timed ones in order.
+  /// A day's entries: all-day first, the done ones of those last, then timed
+  /// ones in order of time, done or not.
   List<AgendaEntry> agenda(CivilDate date) {
     final entries = <AgendaEntry>[];
     for (final item in visibleItems) {
@@ -163,7 +166,11 @@ class Store extends ChangeNotifier {
     }
     return entries..sort((a, b) {
       final byTime = (a.minutes ?? -1).compareTo(b.minutes ?? -1);
-      return byTime != 0 ? byTime : a.item.order.compareTo(b.item.order);
+      if (byTime != 0) return byTime;
+      if (a.minutes == null && a.item.isDone != b.item.isDone) {
+        return a.item.isDone ? 1 : -1;
+      }
+      return a.item.order.compareTo(b.item.order);
     });
   }
 

@@ -18,6 +18,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'app_state.dart';
 import 'glass.dart';
+import 'liquid.dart';
 import 'theme.dart';
 
 /// Narrower than a phone held upright; the screens then use one column and
@@ -876,11 +877,17 @@ class PhonePage extends StatefulWidget {
     required this.title,
     required this.subtitle,
     required this.children,
+    this.frostedTop = false,
   });
 
   final String title;
   final String subtitle;
   final List<Widget> children;
+
+  /// Whether what scrolls past the top is blurred, under the small title and
+  /// under the system's bar. Such a page is laid out under that bar. Only where
+  /// there is liquid glass.
+  final bool frostedTop;
 
   @override
   State<PhonePage> createState() => _PhonePageState();
@@ -898,11 +905,14 @@ class _PhonePageState extends State<PhonePage> {
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
+    // The system's bar at the top, where the page reaches under it.
+    final top = MediaQuery.paddingOf(context).top;
+    final frosted = widget.frostedTop && liquidGlass;
     return Stack(
       children: [
         ListView(
           controller: _scroll,
-          padding: EdgeInsets.fromLTRB(10, 0, 10, 12 + barClearance(context)),
+          padding: EdgeInsets.fromLTRB(10, top, 10, 12 + barClearance(context)),
           children: [
             Padding(
               padding: const EdgeInsets.fromLTRB(10, 22, 10, 14),
@@ -926,9 +936,10 @@ class _PhonePageState extends State<PhonePage> {
             ...widget.children,
           ],
         ),
-        // Appears as the big title scrolls away.
+        // The small title appears as the big one scrolls away; the blur, where
+        // there is one, as soon as anything moves under the top.
         Positioned(
-          top: 6,
+          top: 0,
           left: 0,
           right: 0,
           child: IgnorePointer(
@@ -937,28 +948,35 @@ class _PhonePageState extends State<PhonePage> {
               builder: (context, _) {
                 final offset = _scroll.hasClients ? _scroll.offset : 0.0;
                 final shown = ((offset - 50) / 40).clamp(0.0, 1.0);
-                if (shown == 0) return const SizedBox.shrink();
-                return Center(
-                  child: Opacity(
-                    opacity: shown,
-                    child: Glass(
-                      color: p.float,
-                      liquid: true,
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 20,
-                        vertical: 8,
-                      ),
-                      child: Text(
-                        widget.title,
-                        style: sans(
-                          FontSize.label,
-                          color: p.ink,
-                          weight: FontWeight.w600,
+                final frost = frosted ? (offset / 32).clamp(0.0, 1.0) : 0.0;
+                if (shown == 0 && frost == 0) return const SizedBox.shrink();
+                final title = Padding(
+                  padding: EdgeInsets.only(top: top + 6),
+                  child: Center(
+                    child: Opacity(
+                      opacity: shown,
+                      child: Glass(
+                        color: p.float,
+                        liquid: true,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 20,
+                          vertical: 8,
+                        ),
+                        child: Text(
+                          widget.title,
+                          style: sans(
+                            FontSize.label,
+                            color: p.ink,
+                            weight: FontWeight.w600,
+                          ),
                         ),
                       ),
                     ),
                   ),
                 );
+                return frosted
+                    ? LiquidTop(strength: frost, child: title)
+                    : title;
               },
             ),
           ),

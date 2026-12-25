@@ -86,6 +86,74 @@ void main() {
     expect(find.textContaining('Done today 11:00'), findsOneWidget);
   });
 
+  appTest('a done task sinks, and new ones are typed above it', (tester) async {
+    store.create(ItemKind.task, 'Alpha', schedule: AllDay(today));
+    store.create(ItemKind.task, 'Beta', schedule: AllDay(today));
+    await pumpApp(tester, store);
+    double top(String title) => tester.getTopLeft(find.text(title)).dy;
+    Finder dotOf(Type row, String title) => find.descendant(
+      of: find.ancestor(of: find.text(title), matching: find.byType(row)),
+      matching: find.byType(CheckDot),
+    );
+
+    await tester.tap(dotOf(TaskCapsule, 'Alpha'));
+    await tester.pumpAndSettle();
+    expect(top('Beta'), lessThan(top('Alpha')));
+    // The row that moved up can be checked in its turn.
+    expect(task('Beta').isDone, isFalse);
+
+    await shortcut(tester, LogicalKeyboardKey.digit2);
+    expect(top('Beta'), lessThan(top('Alpha')));
+    await shortcut(tester, LogicalKeyboardKey.keyN);
+    expect(tester.getTopLeft(newItem).dy, greaterThan(top('Beta')));
+    expect(tester.getTopLeft(newItem).dy, lessThan(top('Alpha')));
+    await submit(tester, newItem, 'Gamma');
+    expect(top('Gamma'), greaterThan(top('Beta')));
+    expect(tester.getTopLeft(newItem).dy, greaterThan(top('Gamma')));
+    expect(tester.getTopLeft(newItem).dy, lessThan(top('Alpha')));
+  });
+
+  appTest('a row glides when its place changes, not for a new neighbour', (
+    tester,
+  ) async {
+    store.create(ItemKind.task, 'Alpha', schedule: AllDay(today));
+    store.create(ItemKind.task, 'Beta', schedule: AllDay(today));
+    await pumpApp(tester, store);
+    double top(String title) => tester.getTopLeft(find.text(title)).dy;
+
+    for (final digit in [
+      LogicalKeyboardKey.digit1,
+      LogicalKeyboardKey.digit2,
+    ]) {
+      await shortcut(tester, digit);
+      final from = top('Beta');
+      store.setDone(task('Alpha').id, true);
+      await tester.pump();
+      // Nothing has moved yet, and then it is on the way.
+      expect(top('Beta'), from);
+      await tester.pump(const Duration(milliseconds: 260));
+      final between = top('Beta');
+      expect(between, lessThan(from));
+      await tester.pumpAndSettle();
+      expect(top('Beta'), lessThan(between));
+      expect(top('Beta'), lessThan(top('Alpha')));
+      store.setDone(task('Alpha').id, false);
+      await tester.pumpAndSettle();
+      expect(top('Beta'), from);
+    }
+
+    // A task added above a done one pushes it down at once.
+    store.setDone(task('Alpha').id, true);
+    await tester.pumpAndSettle();
+    final before = top('Alpha');
+    store.create(ItemKind.task, 'Gamma');
+    await tester.pump();
+    final after = top('Alpha');
+    expect(after, greaterThan(before));
+    await tester.pumpAndSettle();
+    expect(top('Alpha'), after);
+  });
+
   appTest('notes: each save is a revision, with diff and restore', (
     tester,
   ) async {

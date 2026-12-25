@@ -50,3 +50,67 @@ class LiquidHost extends StatelessWidget {
     );
   }
 }
+
+/// Blurs what passes under the top of a page: whole down to near the bottom of
+/// [child], then letting go, so that it ends without a line. [strength], from 0
+/// to 1, is how much of it there is yet.
+class LiquidTop extends StatelessWidget {
+  const LiquidTop({super.key, required this.strength, required this.child});
+
+  final double strength;
+  final Widget child;
+
+  /// How far under [child] it reaches, and over how much of its end it goes.
+  static const _below = 12.0;
+  static const _letGo = 30.0;
+
+  @override
+  Widget build(BuildContext context) {
+    final canvas = context.palette.canvas;
+    Color tint(double alpha) => canvas.withValues(alpha: alpha * strength);
+    // Lifted over the page's glass together with [child], so that glass
+    // scrolling under them is blurred too.
+    return GlassAbove(
+      child: Stack(
+        children: [
+          Positioned.fill(
+            child: LayoutBuilder(
+              builder: (context, constraints) => GlassSurface(
+                borderRadius: BorderRadius.zero,
+                materialize: strength,
+                labelled: false,
+                fade: GlassFade.vertical(
+                  from: constraints.maxHeight - _letGo,
+                  extent: _letGo,
+                ),
+                finish: const GlassFinish(
+                  // The blur of the capsules; the library grades by name.
+                  name: 'thinLight',
+                  blurSigmaLogical: 6,
+                  tint: Color(0x00000000),
+                  rim: Color(0x00000000),
+                  optics: GlassOptics.none,
+                ),
+                // A child of the glass, or it would be blurred with the rest.
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: [tint(0.7), tint(0.45), tint(0)],
+                      stops: const [0, 0.55, 1],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.only(bottom: _below),
+            child: child,
+          ),
+        ],
+      ),
+    );
+  }
+}

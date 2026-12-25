@@ -176,6 +176,41 @@ void main() {
     expect(store.zone.name, 'Asia/Tokyo');
   });
 
+  test('done tasks sink: in their folder and among all-day entries', () {
+    var store = open();
+    final date = CivilDate(2026, 11, 27);
+    Item add(String title, [int? minutes]) => store.create(
+      ItemKind.task,
+      title,
+      schedule: store.scheduleFor(date, minutes),
+    )!;
+    final first = add('first');
+    add('second');
+    final early = add('early', 9 * 60);
+    add('late', 10 * 60);
+    store.create(ItemKind.folder, 'box');
+    List<String> agenda() => [
+      for (final entry in store.agenda(date)) entry.item.title,
+    ];
+    List<String> root() => [
+      for (final item in store.children(null)) item.title,
+    ];
+
+    store.setDone(first.id, true);
+    store.setDone(early.id, true);
+    // The timeline keeps its order of time.
+    expect(agenda(), ['second', 'first', 'early', 'late']);
+    expect(root(), ['box', 'second', 'late', 'first', 'early']);
+
+    store = reopen();
+    expect(agenda(), ['second', 'first', 'early', 'late']);
+    expect(root(), ['box', 'second', 'late', 'first', 'early']);
+
+    store.setDone(first.id, false);
+    expect(agenda(), ['first', 'second', 'early', 'late']);
+    expect(root(), ['box', 'first', 'second', 'late', 'early']);
+  });
+
   test('a folder cannot be moved into itself', () {
     final store = open();
     final a = store.create(ItemKind.folder, 'a')!;
@@ -316,8 +351,9 @@ void main() {
     expect(data!.notice, isNull);
     check();
 
-    // New items continue the creation order.
+    // New items continue the creation order, which shows once none is done.
     store.create(ItemKind.task, 'New', parentId: 'f');
+    store.setDone('t', false);
     expect(store.children('f').map((i) => i.title), ['Weekly report', 'New']);
   });
 

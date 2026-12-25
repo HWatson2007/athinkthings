@@ -1,9 +1,12 @@
 // Liquid glass on Android: mostly the drop that slides between the items of the
 // bar at the bottom of a phone.
+import 'package:athinkthings/data/item.dart';
 import 'package:athinkthings/data/store.dart';
 import 'package:athinkthings/ui/glass.dart';
+import 'package:athinkthings/ui/liquid.dart';
 import 'package:athinkthings/ui/more_view.dart';
 import 'package:athinkthings/ui/sidebar.dart';
+import 'package:athinkthings/ui/widgets.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
@@ -216,6 +219,45 @@ void main() {
     await tester.pumpAndSettle();
     expect(chosen(tester, 'Schedule'), isTrue);
   });
+
+  onPlatform(
+    'the top of the directory is blurred once it scrolls',
+    TargetPlatform.android,
+    (tester) async {
+      for (var i = 0; i < 30; i++) {
+        store.create(ItemKind.task, 'Task $i');
+      }
+      // A status bar, as on a phone.
+      tester.view.padding = const FakeViewPadding(top: 32);
+      await pumpApp(tester, store, size: phone);
+      await tester.tap(item('Directory'));
+      await tester.pumpAndSettle();
+      final top = find.byType(LiquidTop);
+      final blur = find.descendant(
+        of: top,
+        matching: find.byWidgetPredicate(
+          (w) => w is GlassSurface && w.fade != null,
+        ),
+      );
+      expect(blur, findsNothing);
+      // The page reaches under the status bar, with its title below it.
+      expect(tester.getTopLeft(find.byType(PhonePage)).dy, 0);
+      expect(tester.getTopLeft(find.text('Directory').first).dy, 32 + 22);
+
+      await tester.drag(find.byType(PhonePage), const Offset(0, -300));
+      await tester.pumpAndSettle();
+      final capsule = find.descendant(of: top, matching: find.byType(Glass));
+      expect(tester.getRect(blur).top, 0);
+      expect(tester.getRect(blur).width, phone.width);
+      expect(tester.getRect(blur).bottom, tester.getRect(capsule).bottom + 12);
+
+      // The other pages stay below the status bar.
+      await tester.tap(item('More'));
+      await tester.pumpAndSettle();
+      expect(tester.getTopLeft(find.byType(PhonePage)).dy, 32);
+      expect(find.byType(LiquidTop), findsNothing);
+    },
+  );
 
   onPlatform('the desktop keeps the plain bar', TargetPlatform.linux, (
     tester,

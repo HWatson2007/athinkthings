@@ -6,6 +6,7 @@ import '../data/store.dart';
 import 'app_state.dart';
 import 'format.dart';
 import 'glass.dart';
+import 'gliding_column.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
@@ -338,7 +339,9 @@ class _Agenda extends StatelessWidget {
       children: [
         if (allDay.isNotEmpty) ...[
           const SectionLabel('All day'),
-          for (final entry in allDay) _EntryRow(entry),
+          GlidingColumn(
+            children: [for (final entry in allDay) _EntryRow(entry)],
+          ),
         ],
         if (timed.isNotEmpty) ...[
           const SectionLabel('Timeline'),
@@ -384,7 +387,8 @@ class _NowLine extends StatelessWidget {
 
 /// A time, and beside it the task as a capsule.
 class _EntryRow extends StatelessWidget {
-  const _EntryRow(this.entry);
+  // Keyed by task, so that a row keeps its state when checking moves it.
+  _EntryRow(this.entry) : super(key: ValueKey(entry.item.id));
 
   final AgendaEntry entry;
 
@@ -428,7 +432,6 @@ class _EntryRow extends StatelessWidget {
     );
 
     return Padding(
-      key: ValueKey(item.id),
       padding: const EdgeInsets.symmetric(vertical: 4),
       child: compact
           ? capsule

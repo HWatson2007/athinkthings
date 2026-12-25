@@ -78,16 +78,18 @@ GPU memory. The switch is in `linux/runner/my_application.cc`.
 On Android it keeps Impeller, and the surfaces that float over other content (the bottom bar,
 menus, dialogs and messages) are liquid glass, drawn by
 [g1455](https://github.com/PlugFox/g1455): they bend what lies behind them. The chosen item of the
-bar is carried to the next one by a drop of clear glass, which can also be dragged. Linux keeps the
-plain frosted glass.
+bar is carried to the next one by a drop of clear glass, which can also be dragged. The top of the
+Directory, the status bar included, is blurred as the list scrolls under it. Linux keeps the plain
+frosted glass.
 
 ## Features
 
 **Schedule** shows one day, split into all-day entries and a timeline. Type into the box at the top
-and press Enter to add. Start with a time (such as `9:30 Standup`) to make a timed entry.
+and press Enter to add. Start with a time (such as `9:30 Standup`) to make a timed entry. A done
+all-day entry sinks to the bottom of its section; the timeline stays in order of time.
 
 **Directory** is a hierarchy of folders inside folders. Right-click or hover to create, rename, move
-and delete, or drag items around.
+and delete, or drag items around. In each folder the done tasks sink to the bottom.
 
 **Details**: select a task to change its title, date, time and folder, write a note, and read the
 full history of operations on it.

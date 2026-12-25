@@ -189,6 +189,15 @@ class _ShellState extends State<_Shell> {
             final floating = constraints.maxWidth < 1180;
             final keyboard = MediaQuery.viewInsetsOf(context).bottom > 0;
             final inset = MediaQuery.paddingOf(context).bottom;
+            // Android's Directory scrolls under the status bar too, where it
+            // is blurred. Not with something else at the top.
+            final underStatus =
+                phone &&
+                touchScreen &&
+                ui.view == MainView.directory &&
+                detail == null &&
+                store.error == null &&
+                _warning == null;
 
             final view = switch (ui.view) {
               MainView.schedule => const ScheduleView(),
@@ -249,6 +258,7 @@ class _ShellState extends State<_Shell> {
                         )
                       : null,
                   body: SafeArea(
+                    top: !underStatus,
                     // A phone's pages scroll under the system's bar at the
                     // bottom, as under its own bar; the bar floating over them
                     // keeps clear of it.

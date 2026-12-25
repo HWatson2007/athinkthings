@@ -5,6 +5,7 @@ import '../data/item.dart';
 import 'app_state.dart';
 import 'format.dart';
 import 'glass.dart';
+import 'gliding_column.dart';
 import 'item_actions.dart';
 import 'theme.dart';
 import 'widgets.dart';
@@ -29,23 +30,27 @@ class DirectoryView extends StatelessWidget {
 
     final rows = <Widget>[];
     void walk(String? parentId, int depth) {
+      final adding = ui.adding;
+      // The input row follows the unfinished items, where a new task appears.
+      Widget? input = adding != null && adding.parentId == parentId
+          ? _NewItemRow(
+              key: ValueKey(('new', adding.kind, parentId)),
+              kind: adding.kind,
+              parentId: parentId,
+              depth: depth,
+            )
+          : null;
       for (final item in store.children(parentId)) {
+        if (input != null && item.isDone) {
+          rows.add(input);
+          input = null;
+        }
         rows.add(_TreeRow(key: ValueKey(item.id), item: item, depth: depth));
         if (item.isFolder && !ui.collapsed.contains(item.id)) {
           walk(item.id, depth + 1);
         }
       }
-      final adding = ui.adding;
-      if (adding != null && adding.parentId == parentId) {
-        rows.add(
-          _NewItemRow(
-            key: ValueKey(('new', adding.kind, parentId)),
-            kind: adding.kind,
-            parentId: parentId,
-            depth: depth,
-          ),
-        );
-      }
+      if (input != null) rows.add(input);
     }
 
     walk(null, 0);
@@ -54,6 +59,7 @@ class DirectoryView extends StatelessWidget {
     if (isCompact(context)) {
       return PhonePage(
         title: 'Directory',
+        frostedTop: true,
         subtitle:
             '${plural(folders, 'folder')}  ·  ${plural(open, 'open task')}',
         children: [
@@ -71,7 +77,7 @@ class DirectoryView extends StatelessWidget {
               shape: squircle(32),
               color: p.sheet,
               padding: const EdgeInsets.all(6),
-              child: Column(children: rows),
+              child: GlidingColumn(children: rows),
             ),
         ],
       );
@@ -154,7 +160,9 @@ class DirectoryView extends StatelessWidget {
                             shape: squircle(40),
                             color: active ? p.accentSoft : p.sheet,
                             padding: const EdgeInsets.all(10),
-                            child: ListView(shrinkWrap: true, children: rows),
+                            child: SingleChildScrollView(
+                              child: GlidingColumn(children: rows),
+                            ),
                           ),
                         ),
                 ),
