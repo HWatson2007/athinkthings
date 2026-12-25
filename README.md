@@ -242,6 +242,8 @@ server refuses everything.
 
 ## Layout
 
+[AGENTS.md](AGENTS.md) says how the code is put together, for anyone (or any agent) changing it.
+
 ```
 lib/core/   dates, time zones, time parsing, line diff (no UI)
 lib/data/   events, the database, journal import, application state (Store), time records, syncing
